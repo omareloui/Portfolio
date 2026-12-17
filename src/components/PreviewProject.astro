@@ -9,7 +9,7 @@ export interface Props {
 }
 
 const {
-  project: { title, subtitle, description, technologies, images, link, design, github, color },
+  project: { title, subtitle, description, technologies, images, link, github, color },
 } = Astro.props;
 ---
 
@@ -35,7 +35,6 @@ const {
     <div class="links">
       {link && <a href={link}>live site</a>}
       {github && <a href={github}>github</a>}
-      {design && <a href={design}>design</a>}
     </div>
 
     <div class="description">{description}</div>
