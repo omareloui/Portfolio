@@ -141,90 +141,67 @@ $screens: (
 
 // }}}
 
-/// Styles {{{
-@mixin gradient-shadow($add-position-relative: true,
-  $show-on-hover: true,
-  $animate-on-hover: false,
-  $opacity: 0.4) {
-  @if $add-position-relative {
-    & {
-      position: relative;
-    }
-  }
+/// Pixel look {{{
+/// Stepped (two-notch) corners, like a sprite's rounded box.
+@mixin pixel-corners($s: var(--px)) {
+  $s2: calc(#{$s} * 2);
+  clip-path: polygon(
+    0 $s2,
+    $s $s2,
+    $s $s,
+    $s2 $s,
+    $s2 0,
+    calc(100% - #{$s2}) 0,
+    calc(100% - #{$s2}) $s,
+    calc(100% - #{$s}) $s,
+    calc(100% - #{$s}) $s2,
+    100% $s2,
+    100% calc(100% - #{$s2}),
+    calc(100% - #{$s}) calc(100% - #{$s2}),
+    calc(100% - #{$s}) calc(100% - #{$s}),
+    calc(100% - #{$s2}) calc(100% - #{$s}),
+    calc(100% - #{$s2}) 100%,
+    $s2 100%,
+    $s2 calc(100% - #{$s}),
+    $s calc(100% - #{$s}),
+    $s calc(100% - #{$s2}),
+    0 calc(100% - #{$s2})
+  );
+}
+
+/// A pixel-cornered box with a 1px "border": the element paints the border
+/// color and its ::before paints the fill, inset by 1px.
+/// Override `--box-fill` / `--box-border` (e.g. on hover) to recolor.
+@mixin pixel-box($fill: var(--card), $border: var(--line), $s: var(--px)) {
+  --box-fill: #{$fill};
+  --box-border: #{$border};
+  position: relative;
+  isolation: isolate;
+  background: var(--box-border);
+  @include pixel-corners($s);
 
   &::before {
-    content: "hi";
-    z-index: -1;
+    content: "";
     position: absolute;
-    inset: 0;
-    background: var(--gradient-primary);
-    filter: blur(15px);
-    transition: opacity ease-in-out 300ms, scale ease-in-out 300ms;
-    border-radius: inherit;
-
-    @if $show-on-hover {
-      scale: 0.6;
-      opacity: math.div($opacity, 2);
-    }
-
-    @else {
-      opacity: $opacity;
-      scale: 1.02;
-    }
-
-    @if $animate-on-hover {
-      animation-play-state: paused;
-      @include animate-background-gradient;
-    }
-  }
-
-  @if $show-on-hover {
-
-    &:hover,
-    &:focus {
-      &::before {
-        @if $animate-on-hover {
-          animation-play-state: running;
-        }
-
-        opacity: $opacity;
-        scale: 0.8;
-      }
-    }
+    inset: 1px;
+    z-index: -1;
+    background: var(--box-fill);
+    @include pixel-corners($s);
+    transition: background 160ms;
   }
 }
 
-/// }}}
-
-/// Animation {{{
-@mixin animate-background-gradient($color: var(--gradient-primary-animate),
-  $duration: 15s,
-  $increase-x-by: 5,
-  $increase-y-by: 1,
-  $timing-function: ease) {
-  background: $color;
-  background-size: calc($increase-x-by * 100%) calc($increase-y-by * 100%);
-  background-position: 0 0;
-
-  animation: gradient-background $duration $timing-function infinite;
+@mixin mono-label {
+  font-family: var(--font-pixel);
+  font-size: 0.75rem;
+  letter-spacing: 0.06em;
+  text-transform: uppercase;
+  color: var(--text-faint);
 }
 
-@mixin animate-background-gradient-on-hover($color: var(--gradient-primary-animate),
-  $duration: 15s,
-  $increase-x-by: 5,
-  $increase-y-by: 1,
-  $timing-function: ease) {
-  animation-play-state: paused;
-  @include animate-background-gradient($color,
-    $duration,
-    $increase-x-by,
-    $increase-y-by,
-    $timing-function);
-
-  &:hover,
-  &:focus {
-    animation-play-state: running;
-  }
+@mixin glass {
+  background: color-mix(in srgb, var(--bg) 78%, transparent);
+  -webkit-backdrop-filter: blur(12px);
+  backdrop-filter: blur(12px);
 }
-
 /// }}}

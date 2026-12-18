@@ -11,9 +11,7 @@
     "astro": "astro"
   },
   "devDependencies": {
-    "@types/isotope-layout": "^3.0.13",
     "@types/node": "^20.12.8",
-    "@types/three": "^0.162.0",
     "@typescript-eslint/eslint-plugin": "^7.8.0",
     "@typescript-eslint/parser": "^7.8.0",
     "eslint": "^8.57.0",
@@ -24,19 +22,13 @@
     "prettier-plugin-astro": "^0.13.0",
     "sass": "^1.76.0",
     "sass-loader": "^14.2.1",
-    "typescript": "^5.4.5",
-    "vite-plugin-glsl": "^1.3.0"
+    "typescript": "^5.4.5"
   },
   "dependencies": {
-    "@astrojs/mdx": "^4.0.6",
     "@astrojs/partytown": "^2.1.3",
     "@astrojs/sitemap": "^3.2.1",
     "astro": "^5.1.7",
-    "astro-expressive-code": "^0.40.1",
-    "astro-seo": "^0.8.3",
-    "isotope-layout": "^3.0.6",
-    "open-simplex-noise": "^2.5.0",
-    "three": "^0.162.0"
+    "astro-seo": "^0.8.3"
   },
   "packageManager": "pnpm@8.15.4+sha1.c85a4305534f76d461407b59277b954bac97b5c4",
   "pnpm": {

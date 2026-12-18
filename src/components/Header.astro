@@ -1,345 +1,183 @@
 ---
-import BurgerButton from "@components/BurgerButton.astro";
-import Container from "@components/Container.astro";
 import Logo from "@components/Logo.astro";
-import ShadowText from "@components/ShadowText.astro";
-import ThemeSwitch from "@components/ThemeSwitch.astro";
-import ShadowSquare from "./ShadowSquare.astro";
 
-export interface Props {
-  notHomepage?: boolean;
-  postsPage?: boolean;
-}
+const path = Astro.url.pathname.replace(/\/$/, "") || "/";
 
-const { notHomepage, postsPage } = Astro.props;
-
-function getLink(sectionId: string) {
-  return notHomepage ? `/#${sectionId}` : `#${sectionId}`;
-}
-
-const portfolioLinks = [
-  {
-    link: getLink("workexpr"),
-    text: "Experience",
-    mobileOnly: false,
-  },
-  {
-    link: getLink("projects"),
-    text: "Projects",
-    mobileOnly: false,
-  },
-  // {
-  //   link: getLink("skills"),
-  //   text: "Skills",
-  //   mobileOnly: true,
-  // },
-  {
-    link: getLink("technologies"),
-    text: "Technologies",
-    mobileOnly: true,
-  },
-  {
-    link: getLink("aboutme"),
-    text: "About Me",
-    mobileOnly: false,
-  },
-  {
-    link: getLink("contact"),
-    text: "Contact",
-    mobileOnly: false,
-  },
+const modes = [
+  { href: "/", text: "Professional", short: "Pro" },
+  { href: "/personal", text: "Personal", short: "Personal" },
 ];
-
-const postsPagesLinks = [
-  {
-    link: "/posts",
-    text: "Posts",
-    mobileOnly: false,
-  },
-];
-
-const navLinks = postsPage ? postsPagesLinks : portfolioLinks;
-
-// const languages = ["en", "es", "ar"];
 ---
 
-<Container tag="header" class="tablet-down">
-  <a class="logo" href="/" aria-label="go home">
-    <Logo />
-  </a>
+<header class="site-header">
+  <nav class="nav" aria-label="Main">
+    <a class="nav__brand" href="/" aria-label="Omar Eloui, home">
+      <span class="nav__logo"><Logo /></span>
+      <span class="nav__name" data-scramble>omar.eloui</span>
+    </a>
 
-  <div class="menu">
-    <ShadowText size="1.8rem" translate="-50% -50%" parentQuery="next" movingFraction={4}>Menu</ShadowText>
-    <BurgerButton />
-  </div>
-</Container>
-
-<div class="tablet-down nav-menu hide">
-  <ShadowSquare size="150px" position="20% auto auto 20%" duration="30s" />
-  <ShadowSquare size="600px" position="90% auto auto 90%" />
-  <Logo class="nav-menu__shadow-logo" color="var(--surface2)" />
-
-  <Container>
-    <ul class="links-list">
+    <div class="nav__modes" role="list">
       {
-        navLinks.map(nl => (
-          <li>
-            <a href={nl.link} tabindex="-1">
-              {nl.text}
-            </a>
-          </li>
+        modes.map(m => (
+          <a role="listitem" href={m.href} aria-current={path === m.href ? "page" : undefined}>
+            <span class="nav__long">{m.text}</span>
+            <span class="nav__short" aria-hidden="true">
+              {m.short}
+            </span>
+          </a>
         ))
       }
-    </ul>
-
-    <div class="bottom">
-      <div class="theme-switch">
-        <ThemeSwitch size="1.1rem" focusable={false} />
-      </div>
-      <!-- TODO: languages -->
-    </div>
-  </Container>
-</div>
-
-<header class="tablet-up">
-  <Container>
-    <div class="left">
-      <ul class="links-list">
-        {
-          navLinks
-            .filter(nl => !nl.mobileOnly)
-            .map(nl => (
-              <li>
-                <a href={nl.link}>{nl.text}</a>
-              </li>
-            ))
-        }
-      </ul>
     </div>
 
-    <div class="center">
-      <a class="logo" href="/" aria-label="go home">
-        <Logo />
+    <div class="nav__end">
+      <a href="/guestbook" class="nav__link" aria-current={path === "/guestbook" ? "page" : undefined}>
+        <span data-scramble>Guestbook</span>
+      </a>
+      <a href="/resume" target="_blank" rel="noopener" class="nav__link nav__resume">
+        <span data-scramble>Resume</span> ↗
       </a>
     </div>
-
-    <div class="right">
-      <!--
-  <div class="languages">
-    <ul>
-      {languages.map(l => <li>{l}</li>)}
-    </ul>
-  </div>
-  -->
-      <div class="theme-switch">
-        <ThemeSwitch size="1.3rem" />
-      </div>
-    </div>
-  </Container>
+  </nav>
 </header>
 
 <script>
-  import { init as initObservers } from "@assets/typescript/observers";
-  const navButton: HTMLElement = document.querySelector("button.burger-menu")!;
-  const mobileLinks = document.querySelectorAll(".nav-menu ul.links-list a");
-
-  type State = "opened" | "closed";
-
-  document.addEventListener("navtoggle", navToggle);
-
-  // Close the nav on mobile on clicking an element
-  mobileLinks.forEach(linkEl =>
-    linkEl.addEventListener("click", () => {
-      navButton.dataset.state = "closed";
-      navToggle();
-    }),
-  );
-
-  function navToggle() {
-    const state = navButton.dataset.state!;
-
-    const navMenu: HTMLElement = document.querySelector(".nav-menu")!;
-
-    state === "opened" ? navMenu.classList.remove("hide") : navMenu.classList.add("hide");
-
-    updateFocus(state === "opened");
-    updateUI(state as State);
-  }
-
-  function updateUI(state: State) {
-    const shadowText: HTMLElement | null = document.querySelector("header .shadow-text");
-    if (shadowText) {
-      if (state === "opened") shadowText.innerText = "Close";
-      else shadowText.innerText = "Menu";
-    }
-  }
-
-  function updateFocus(focusable: boolean) {
-    const links = document.querySelectorAll(".nav-menu :is(ul.links-list a, input)");
-    links.forEach(linkEl => linkEl.setAttribute("tabindex", (focusable ? 0 : -1).toString()));
-  }
-
-  initObservers();
+  const header = document.querySelector<HTMLElement>(".site-header")!;
+  const onScroll = () => header.classList.toggle("is-scrolled", scrollY > 8);
+  addEventListener("scroll", onScroll, { passive: true });
+  onScroll();
 </script>
 
 <style lang="scss">
   @use "../assets/styles/mixins.scss" as *;
 
-  :root {
-    --nav-height: 60px;
-    --nav-background: var(--blur-surface5);
-    --nav-blur: 5px;
-  }
-
-  html {
-    scroll-padding-top: var(--nav-height);
-    scroll-behavior: smooth;
-  }
-
-  :global(body :is(header, .nav-menu)) {
-    z-index: 10000;
-    background: var(--nav-background);
-    backdrop-filter: blur(var(--nav-blur));
-  }
-
-  ul {
-    list-style: none;
-  }
-
-  :global(header li),
-  .nav-menu li {
-    transition: var(--main-timing-function) 500ms;
-
-    scale: 0.9;
-    opacity: 0.6;
-
-    &:hover {
-      scale: 1;
-    }
-
-    &.active {
-      opacity: 1;
-      scale: 1;
-    }
-  }
-
-  :global(header) {
+  .site-header {
     position: sticky;
     top: 0;
+    z-index: 10000;
+    border-bottom: 1px dashed transparent;
+    transition:
+      background 250ms,
+      border-color 250ms;
 
-    .logo {
-      display: block;
-      @include size(4rem 3rem);
-      &:focus {
-        border-radius: 2px;
-        outline-offset: 5px;
-      }
+    &.is-scrolled {
+      @include glass;
+      border-bottom-color: var(--line-strong);
     }
   }
 
-  /// Small Screen {{{
-  :global(header:where(.tablet-down)) {
+  .nav {
+    max-width: calc(var(--max-w) + 2 * var(--gutter));
+    margin-inline: auto;
+    padding: 0.85rem var(--gutter);
+    display: grid;
+    grid-template-columns: 1fr auto 1fr;
+    align-items: center;
+    gap: 0.75rem;
+    font-family: var(--font-pixel);
+
+    a {
+      text-decoration: none;
+    }
+  }
+
+  .nav__brand {
     display: flex;
     align-items: center;
-    justify-content: space-between;
-
-    height: var(--nav-height);
+    gap: 0.6rem;
+    color: var(--text);
+    justify-self: start;
   }
 
-  // Nav menu {{
-  .nav-menu {
-    position: fixed;
-    top: var(--nav-height);
-    left: 0;
+  .nav__logo {
+    display: block;
+    width: 32px;
+    height: 19px;
+  }
 
-    @include size(100% calc(100dvh - var(--nav-height)));
+  .nav__name {
+    font-size: 1rem;
+    display: none;
 
-    background: var(--nav-background);
-    backdrop-filter: blur(var(--nav-blur));
-
-    transition: opacity 200ms;
-
-    &.hide {
-      pointer-events: none;
-      user-select: none;
-      opacity: 0;
+    @include tablet-up {
+      display: inline-block;
     }
+  }
 
-    :global(.nav-menu__shadow-logo) {
-      position: absolute;
-      z-index: -1;
-      opacity: 0.3;
-      width: 80%;
-      left: 50%;
-      translate: -50% 0;
-    }
+  // Segmented Professional / Personal switch
+  .nav__modes {
+    display: flex;
+    padding: 4px;
+    gap: 2px;
+    @include pixel-box(var(--card), var(--line-strong), 4px);
 
-    :global(.container) {
-      display: flex;
-      @include size(100%);
-      flex-direction: column;
-      justify-content: space-between;
-      padding-block: 50px;
-    }
+    a {
+      position: relative;
+      padding: 0.45rem 0.85rem;
+      font-size: 0.8rem;
+      color: var(--text-muted);
+      @include pixel-corners(3px);
+      transition:
+        color 160ms,
+        background 160ms;
 
-    .links-list {
-      text-align: center;
-      display: flex;
-      flex-direction: column;
+      &:hover {
+        color: var(--text);
+      }
 
-      justify-content: space-around;
-      min-height: 60vh;
-
-      li a {
-        text-decoration: none;
-        font-size: 3rem;
+      &[aria-current="page"] {
+        background: var(--accent);
+        color: var(--accent-ink);
       }
     }
+  }
 
-    .bottom {
-      display: flex;
-      justify-content: flex-end;
+  .nav__short {
+    display: none;
+  }
+
+  @include mobile-down {
+    .nav__long {
+      display: none;
+    }
+    .nav__short {
+      display: inline;
     }
   }
-  // }}
-  /// }}}
 
-  /// Large Screen {{{
-  header:where(.tablet-up) :global(.container) {
-    display: grid;
-    grid-template-columns: repeat(3, 1fr);
-    /* place-items: center; */
-    align-items: center;
-    gap: 20px;
-    padding-block: 10px;
+  .nav__end {
+    justify-self: end;
+    display: flex;
+    gap: 1.25rem;
+  }
 
-    .left {
-      justify-self: start;
+  .nav__link {
+    font-size: 0.82rem;
+    white-space: nowrap;
+    color: var(--text-muted);
 
-      .links-list {
-        display: flex;
-        gap: 15px;
-
-        li {
-          a {
-            font-size: 1rem;
-            font-weight: bold;
-            text-decoration: none;
-            display: inline-block;
-            text-align: center;
-            white-space: nowrap;
-          }
-        }
-      }
+    &:hover,
+    &[aria-current="page"] {
+      color: var(--text);
     }
 
-    .center {
-      justify-self: center;
-    }
-
-    .right {
-      justify-self: end;
+    &[aria-current="page"]::before {
+      content: "▸ ";
+      color: var(--accent);
     }
   }
-  /// }}}
+
+  .nav__resume {
+    color: var(--accent);
+
+    &:hover {
+      color: var(--text);
+    }
+  }
+
+  // On small screens keep only the resume link at the end
+  @include tablet-down {
+    .nav__link:not(.nav__resume) {
+      display: none;
+    }
+  }
 </style>

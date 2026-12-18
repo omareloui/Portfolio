@@ -1,34 +1,99 @@
 @use "./mixins.scss" as *;
 
-// Hides the text from the view but keeps it for screen readers
 .aria-only {
-  width: 0;
-  height: 0;
+  position: absolute;
+  width: 1px;
+  height: 1px;
   overflow: hidden;
-  font-size: 0;
+  clip-path: inset(50%);
+  white-space: nowrap;
 }
 
-.circle {
-  border-radius: 100%;
+.accent {
+  color: var(--accent);
 }
 
-.tablet-down {
-  @include tablet-up {
-    display: none;
+.pixel {
+  font-family: var(--font-pixel);
+}
+
+// Buttons: pixel-cornered {{{
+.btn {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 0.55rem;
+  padding: 0.7rem 1.1rem;
+  border: 0;
+  color: var(--text);
+  font: 400 0.85rem/1 var(--font-pixel);
+  text-decoration: none;
+  white-space: nowrap;
+  cursor: pointer;
+  transition:
+    background 160ms,
+    color 160ms,
+    translate 160ms var(--ease);
+  @include pixel-box(var(--card-2), var(--line-strong), 3px);
+
+  svg {
+    width: 1.05em;
+    height: 1.05em;
+  }
+
+  &:hover {
+    --box-border: var(--accent);
+    color: var(--text);
+    translate: 0 -2px;
+  }
+
+  &:active {
+    translate: 0 0;
+  }
+
+  &--primary {
+    --box-fill: var(--accent);
+    --box-border: var(--accent);
+    color: var(--accent-ink);
+
+    &:hover {
+      --box-fill: var(--text);
+      --box-border: var(--text);
+      color: var(--accent-ink);
+    }
+  }
+
+  &--sm {
+    padding: 0.5rem 0.8rem;
+    font-size: 0.75rem;
   }
 }
+// }}}
 
-.tablet-up {
-  @include tablet-down {
-    display: none;
+// Pills {{{
+.pills {
+  list-style: none;
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0.4rem;
+}
+
+.pill {
+  display: inline-block;
+  padding: 0.28rem 0.6rem;
+  border: 1px solid var(--line-strong);
+  border-radius: 999px;
+  font: 400 0.72rem/1.2 var(--font-pixel);
+  color: var(--text-muted);
+  transition:
+    color 160ms,
+    border-color 160ms,
+    background 160ms;
+
+  &:hover {
+    color: var(--text);
+    border-color: var(--accent);
+    background: var(--accent-soft);
   }
 }
-
-.gradient-text {
-  background: var(--gradient-primary);
-  background-size: 200%;
-  background-position: 50%;
-  background-clip: text;
-  -webkit-background-clip: text;
-  -webkit-text-fill-color: transparent;
-}
+// }}}

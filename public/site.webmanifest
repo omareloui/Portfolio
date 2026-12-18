@@ -1,15 +1,15 @@
 {
   "$schema": "https://json.schemastore.org/web-manifest-combined.json",
-  "name": "Omar Eloui | Full-Stack Developer",
+  "name": "Omar Eloui | Senior Software Engineer",
   "short_name": "Omar Eloui",
-  "description": "Omar Eloui is a full stack developer.",
+  "description": "Omar Eloui is a senior software engineer focused on backend, distributed systems and security tooling.",
 
   "id": "/?source=pwa",
   "start_url": "/?source=pwa",
   "display": "standalone",
 
-  "background_color": "#1b1b1b",
-  "theme_color": "#1b1b1b",
+  "background_color": "#0e0d0b",
+  "theme_color": "#0e0d0b",
 
   "icons": [
     {

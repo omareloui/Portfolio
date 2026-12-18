@@ -1,0 +1,57 @@
+---
+// Text that's been scribbled out by hand. Still readable underneath, and
+// announced as deleted text to assistive tech via <s>.
+---
+
+<s class="scribble">
+  <slot />
+  <svg viewBox="0 0 200 40" preserveAspectRatio="none" aria-hidden="true" focusable="false">
+    <path
+      d="M4 24 C 30 14, 50 30, 78 18 S 130 28, 160 16 S 190 22, 196 18 M10 30 C 40 18, 70 34, 100 20 S 160 30, 192 12 M6 14 C 50 26, 90 8, 130 22 S 180 10, 194 26"
+    ></path>
+  </svg>
+</s>
+
+<style>
+  .scribble {
+    position: relative;
+    display: inline-block;
+    text-decoration: none;
+    color: var(--text-faint);
+    white-space: nowrap;
+
+    svg {
+      position: absolute;
+      left: -4%;
+      top: 0;
+      width: 108%;
+      height: 100%;
+      overflow: visible;
+      fill: none;
+      stroke: var(--accent);
+      stroke-width: 2.5;
+      stroke-linecap: round;
+      vector-effect: non-scaling-stroke;
+    }
+
+    path {
+      vector-effect: non-scaling-stroke;
+      stroke-dasharray: 900;
+      stroke-dashoffset: 900;
+      animation: scribble-draw 900ms 900ms var(--ease) forwards;
+    }
+  }
+
+  @keyframes scribble-draw {
+    to {
+      stroke-dashoffset: 0;
+    }
+  }
+
+  @media (prefers-reduced-motion: reduce) {
+    .scribble path {
+      stroke-dashoffset: 0;
+      animation: none;
+    }
+  }
+</style>
