@@ -7,7 +7,7 @@ tmp_dir = "tmp"
   cmd = "go build -o ./tmp/portfolio ./cmd/portfolio"
   entrypoint = ["./tmp/portfolio"]
   include_ext = ["go", "templ", "sql", "css", "ts", "js", "json", "webmanifest", "svg"]
-  exclude_dir = ["tmp", "internal/assets/dist", "node_modules", ".git", ".vale"]
+  exclude_dir = ["tmp", "internal/assets/dist", "node_modules", ".git"]
   exclude_regex = ["_templ\\.go$", "\\.sql\\.go$", "sqlc_.*\\.go$"]
   delay = 300
 
