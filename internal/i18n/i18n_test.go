@@ -48,3 +48,26 @@ func TestDefaultsComplete(t *testing.T) {
 		}
 	}
 }
+
+func TestLayout(t *testing.T) {
+	seen := map[string]string{}
+	for _, p := range Layout {
+		for _, s := range p.Sections {
+			where := p.Name + " / " + s.Name
+			for _, k := range s.Keys {
+				if _, ok := Defaults[k]; !ok {
+					t.Errorf("%s: %q is not in Defaults", where, k)
+				}
+				if prev, dup := seen[k]; dup {
+					t.Errorf("%q is in both %s and %s", k, prev, where)
+				}
+				seen[k] = where
+			}
+		}
+	}
+	for k := range Defaults {
+		if _, ok := seen[k]; !ok {
+			t.Errorf("%q has no page/section in Layout", k)
+		}
+	}
+}

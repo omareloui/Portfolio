@@ -106,7 +106,11 @@ func flash(r *http.Request) (msg, kind string) {
 }
 
 func redirectFlash(w http.ResponseWriter, r *http.Request, to, key, msg string) {
-	http.Redirect(w, r, to+"?"+key+"="+url.QueryEscape(msg), http.StatusSeeOther)
+	to, frag, _ := strings.Cut(to, "#")
+	if frag != "" {
+		frag = "#" + frag
+	}
+	http.Redirect(w, r, to+"?"+key+"="+url.QueryEscape(msg)+frag, http.StatusSeeOther)
 }
 
 // ---- auth ----------------------------------------------------------------
@@ -509,7 +513,7 @@ func (a *Admin) save(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	a.reload(ctx)
-	redirectFlash(w, r, "/admin/"+res.Slug, "ok", "Saved.")
+	redirectFlash(w, r, res.listURL(idStr), "ok", "Saved.")
 }
 
 func (a *Admin) remove(w http.ResponseWriter, r *http.Request) {

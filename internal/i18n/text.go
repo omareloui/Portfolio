@@ -93,7 +93,7 @@ var Defaults = map[string]Text{
 	"label.stack":       {EN: "stack", ES: "stack", AR: "الأدوات"},
 	"label.contact":     {EN: "contact", ES: "contacto", AR: "تواصل"},
 	"label.offclock":    {EN: "off the clock", ES: "fuera del trabajo", AR: "بعد الشغل"},
-	"label.guestbook":   {EN: "guestbook", ES: "visitas", AR: "دفتر-الزوار"},
+	"label.guestbook":   {Note: "Card label on the home page and /guestbook", EN: "guestbook", ES: "visitas", AR: "دفتر-الزوار"},
 	"label.paint":       {EN: "paint it", ES: "píntalo", AR: "لوّنها"},
 	"label.personal":    {EN: "personal", ES: "personal", AR: "شخصي"},
 	"label.setup":       {EN: "setup", ES: "setup", AR: "السيت-أب"},

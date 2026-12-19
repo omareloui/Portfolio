@@ -91,6 +91,94 @@
   overflow-x: auto;
 }
 
+.admin-table__note {
+  display: block;
+  margin-top: 0.25rem;
+  font-size: 0.78rem;
+  color: var(--text-faint);
+}
+
+/* Grouped list (site text): table of contents, then page > section tables */
+.admin-toc {
+  display: grid;
+  grid-template-columns: repeat(auto-fill, minmax(11rem, 1fr));
+  gap: 1rem 1.5rem;
+  padding: 1rem;
+  border: 1px dashed var(--line-strong);
+  font-size: 0.85rem;
+
+  ul {
+    list-style: none;
+    margin: 0.4rem 0 0;
+    padding: 0;
+    display: grid;
+    gap: 0.2rem;
+  }
+
+  a {
+    color: var(--text-muted);
+    text-decoration: none;
+
+    &:hover {
+      color: var(--accent);
+    }
+  }
+}
+
+.admin-toc__title {
+  font-family: var(--font-pixel);
+  font-size: 0.8rem;
+  text-transform: uppercase;
+  letter-spacing: 0.06em;
+
+  .admin-toc & {
+    color: var(--text);
+  }
+}
+
+.admin-group {
+  display: grid;
+  gap: 1.25rem;
+  scroll-margin-top: 1rem;
+}
+
+.admin-group__title {
+  font-size: clamp(1.3rem, 3vw, 1.7rem);
+  padding-bottom: 0.4rem;
+  border-bottom: 2px solid var(--accent);
+}
+
+.admin-group__section {
+  display: grid;
+  gap: 0.25rem;
+  scroll-margin-top: 1rem;
+
+  &:target .admin-group__subtitle {
+    color: var(--accent);
+  }
+}
+
+.admin-group__subtitle {
+  display: flex;
+  align-items: baseline;
+  justify-content: space-between;
+  gap: 1rem;
+  font-family: var(--font-pixel);
+  font-size: 0.85rem;
+  font-weight: 400;
+  color: var(--text);
+}
+
+.admin-group__top {
+  font-size: 0.7rem;
+  color: var(--text-faint);
+  text-decoration: none;
+
+  &:hover {
+    color: var(--accent);
+  }
+}
+
 .admin-form {
   display: grid;
   gap: 1rem;

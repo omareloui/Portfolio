@@ -1,6 +1,7 @@
 package admin
 
 import (
+	"slices"
 	"strings"
 
 	"github.com/omareloui/portfolio/internal/i18n"
@@ -57,6 +58,36 @@ type Resource struct {
 	OrderBy  string
 	// Describe returns extra help for a row's edit page (optional).
 	Describe func(id string) string
+	// Group splits the list view into pages and sections (optional).
+	Group func(rows []Row) []RowPage
+	// Anchor is the list-view element id holding a row, to return to after
+	// editing it (optional).
+	Anchor func(id string) string
+	// Note is a short hint shown under a row's key in a grouped list (optional).
+	Note func(id string) string
+}
+
+// RowPage and RowSection are a grouped list view; Anchor is the element id
+// the table of contents links to.
+type RowPage struct {
+	Name, Anchor string
+	Sections     []RowSection
+}
+
+type RowSection struct {
+	Name, Anchor string
+	Rows         []Row
+}
+
+// listURL is the list view, scrolled to the row with this id when known.
+func (r *Resource) listURL(id string) string {
+	u := "/admin/" + r.Slug
+	if r.Anchor != nil && id != "" {
+		if a := r.Anchor(id); a != "" {
+			u += "#" + a
+		}
+	}
+	return u
 }
 
 func (r *Resource) pk() string {
@@ -108,6 +139,9 @@ var Resources = []*Resource{
 		List:     []string{"key", "value"},
 		Fields:   []Field{{Col: "value", Label: "Text", Kind: Textarea, I18n: true}},
 		Describe: describeUIText,
+		Group:    groupUIText,
+		Anchor:   uiTextAnchor,
+		Note:     func(key string) string { return i18n.Defaults[key].Note },
 	},
 	{
 		Slug: "guestbook", Title: "Guestbook", Table: "guestbook", NoCreate: true, OrderBy: "id DESC",
@@ -285,4 +319,72 @@ func describeUIText(key string) string {
 		help = d.Note + ". " + help
 	}
 	return help
+}
+
+// groupUIText orders site-copy rows by i18n.Layout. Rows the layout doesn't
+// know (keys the site no longer uses) go last.
+func groupUIText(rows []Row) []RowPage {
+	byKey := make(map[string]Row, len(rows))
+	for _, r := range rows {
+		byKey[r.ID] = r
+	}
+	var out []RowPage
+	for _, p := range i18n.Layout {
+		page := RowPage{Name: p.Name, Anchor: anchor(p.Name)}
+		for _, s := range p.Sections {
+			sec := RowSection{Name: s.Name, Anchor: page.Anchor + "-" + anchor(s.Name)}
+			for _, k := range s.Keys {
+				if r, ok := byKey[k]; ok {
+					sec.Rows = append(sec.Rows, r)
+					delete(byKey, k)
+				}
+			}
+			if len(sec.Rows) > 0 {
+				page.Sections = append(page.Sections, sec)
+			}
+		}
+		if len(page.Sections) > 0 {
+			out = append(out, page)
+		}
+	}
+	if len(byKey) > 0 {
+		sec := RowSection{Name: "No longer used by the site", Anchor: "unused-keys"}
+		for _, r := range rows { // keep the query's order
+			if _, ok := byKey[r.ID]; ok {
+				sec.Rows = append(sec.Rows, r)
+			}
+		}
+		out = append(out, RowPage{Name: "Unused", Anchor: "unused", Sections: []RowSection{sec}})
+	}
+	return out
+}
+
+// uiTextAnchor is the id of the list section holding key.
+func uiTextAnchor(key string) string {
+	for _, p := range i18n.Layout {
+		for _, s := range p.Sections {
+			if slices.Contains(s.Keys, key) {
+				return anchor(p.Name) + "-" + anchor(s.Name)
+			}
+		}
+	}
+	return ""
+}
+
+// anchor turns a heading into an id: "Side projects" -> "side-projects".
+func anchor(s string) string {
+	var b strings.Builder
+	dash := false
+	for _, r := range strings.ToLower(s) {
+		if ('a' <= r && r <= 'z') || ('0' <= r && r <= '9') {
+			if dash && b.Len() > 0 {
+				b.WriteByte('-')
+			}
+			b.WriteRune(r)
+			dash = false
+		} else {
+			dash = true
+		}
+	}
+	return b.String()
 }

@@ -135,44 +135,88 @@ templ List(c Chrome, res *Resource, rows []Row, msg, kind string) {
 				<a class="btn btn--primary" href={ templ.SafeURL("/admin/" + res.Slug + "/new") }>+ New</a>
 			</div>
 		}
-		<div class="admin-scroll">
-			<table class="admin-table">
-				<thead>
-					<tr>
-						for _, col := range res.List {
-							<th>{ colLabel(res, col) }</th>
-						}
-						if res.hasI18n() {
-							<th>Translations</th>
-						}
-						<th></th>
-					</tr>
-				</thead>
-				<tbody>
-					for _, row := range rows {
-						<tr>
-							for _, col := range res.List {
-								<td>{ preview(row.Vals[col]) }</td>
-							}
-							if res.hasI18n() {
-								<td>
-									@translationStatus(res.missing(row))
-								</td>
-							}
-							<td class="admin-table__actions">
-								<a class="btn btn--sm" href={ templ.SafeURL("/admin/" + res.Slug + "/" + row.ID) }>Edit</a>
-								if !res.NoDelete {
-									@deleteButton(res, row.ID)
-								}
-							</td>
-						</tr>
-					}
-				</tbody>
-			</table>
-		</div>
+		if res.Group != nil {
+			@groupedList(res, res.Group(rows))
+		} else {
+			@listTable(res, rows)
+		}
 		if len(rows) == 0 {
 			<p class="muted">Nothing here yet.</p>
 		}
+	}
+}
+
+templ listTable(res *Resource, rows []Row) {
+	<div class="admin-scroll">
+		<table class="admin-table">
+			<thead>
+				<tr>
+					for _, col := range res.List {
+						<th>{ colLabel(res, col) }</th>
+					}
+					if res.hasI18n() {
+						<th>Translations</th>
+					}
+					<th></th>
+				</tr>
+			</thead>
+			<tbody>
+				for _, row := range rows {
+					<tr>
+						for _, col := range res.List {
+							<td>
+								{ preview(row.Vals[col]) }
+								if col == res.pk() && res.Note != nil && res.Note(row.ID) != "" {
+									<small class="admin-table__note">{ res.Note(row.ID) }</small>
+								}
+							</td>
+						}
+						if res.hasI18n() {
+							<td>
+								@translationStatus(res.missing(row))
+							</td>
+						}
+						<td class="admin-table__actions">
+							<a class="btn btn--sm" href={ templ.SafeURL("/admin/" + res.Slug + "/" + row.ID) }>Edit</a>
+							if !res.NoDelete {
+								@deleteButton(res, row.ID)
+							}
+						</td>
+					</tr>
+				}
+			</tbody>
+		</table>
+	</div>
+}
+
+// groupedList is a list split into pages and sections, with a table of
+// contents linking to each.
+templ groupedList(res *Resource, pages []RowPage) {
+	<nav class="admin-toc" aria-label="Jump to section">
+		for _, p := range pages {
+			<div class="admin-toc__page">
+				<a class="admin-toc__title" href={ templ.SafeURL("#" + p.Anchor) }>{ p.Name }</a>
+				<ul>
+					for _, sec := range p.Sections {
+						<li><a href={ templ.SafeURL("#" + sec.Anchor) }>{ sec.Name }</a></li>
+					}
+				</ul>
+			</div>
+		}
+	</nav>
+	for _, p := range pages {
+		<section class="admin-group" id={ p.Anchor } aria-labelledby={ p.Anchor + "-h" }>
+			<h2 class="admin-group__title" id={ p.Anchor + "-h" }>{ p.Name }</h2>
+			for _, sec := range p.Sections {
+				<section class="admin-group__section" id={ sec.Anchor }>
+					<h3 class="admin-group__subtitle">
+						<span>{ sec.Name }</span>
+						<a class="admin-group__top" href="#top">↑ top</a>
+					</h3>
+					@listTable(res, sec.Rows)
+				</section>
+			}
+		</section>
 	}
 }
 
@@ -256,7 +300,7 @@ templ Edit(c Chrome, res *Resource, row Row, msg, kind string) {
 			}
 			<div class="admin-form__foot">
 				<button class="btn btn--primary" type="submit">Save</button>
-				<a class="btn" href={ templ.SafeURL("/admin/" + res.Slug) }>Cancel</a>
+				<a class="btn" href={ templ.SafeURL(res.listURL(row.ID)) }>Cancel</a>
 			</div>
 		</form>
 		if row.ID != "" && !res.NoDelete {
