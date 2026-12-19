@@ -230,7 +230,9 @@ Vim
 VSCode
 Windows
 Figma
-Illustrator', 0);
+Illustrator', 0),
+  (8, 'ai', 'AI Tooling', 'Models I pair-program with', 'Claude Code
+GitHub Copilot', 1);
 
 INSERT INTO greetings (pos, text) VALUES
   (1, 'Hello'), (2, 'مرحبا'), (3, 'Hola'), (4, 'Hi there'), (5, 'أهلاً'), (6, '¿Qué tal?');
