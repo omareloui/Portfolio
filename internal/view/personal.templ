@@ -6,7 +6,20 @@ import (
 	"github.com/omareloui/portfolio/internal/content"
 )
 
-const archLogo = "      /\\\n     /  \\\n    /\\   \\\n   /  __  \\\n  /  (  )  \\\n / __|  |__\\\n/.`        `.\\"
+// nixosLogo is the NixOS snowflake.
+const nixosLogo = `            ___   __
+     /¯\    \  \ /  ;
+     \  \    \  v  /
+  /¯¯¯   ¯¯¯¯\\   /  /\
+ ’————————————·\  \ /  ;
+      /¯¯;      \ //  /_
+_____/  /        ‘/     \
+\      /,        /  /¯¯¯¯
+ ¯¯/  // \      /__/
+  .  / \  \·————————————.
+   \/  /   \\_____   ___/
+      /  ,  \     \  \
+      \_/ \__\     \_/`
 
 var neofetchColors = []string{"#e8643c", "#c08a55", "#2fb3a8", "#e0bd6e", "#e85050", "#5b8def", "#c26bd9", "#ece6da"}
 
@@ -47,7 +60,7 @@ templ Personal(p Page, s *content.Snapshot) {
 			}
 			@card(CardProps{Span: 6, Label: "setup", Class: "setup", Tone: "#5b8def"}) {
 				<div class="neofetch">
-					<pre class="neofetch__logo" aria-hidden="true">{ archLogo }</pre>
+					<pre class="neofetch__logo" aria-hidden="true">{ nixosLogo }</pre>
 					<dl class="neofetch__info">
 						<div class="neofetch__head">omar<span class="accent">{ "@" }</span>workbench</div>
 						for _, kv := range s.Setup {
