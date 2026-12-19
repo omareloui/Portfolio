@@ -1,0 +1,196 @@
+package view
+
+import (
+	"strconv"
+
+	"github.com/omareloui/portfolio/internal/content"
+)
+
+const gTagID = "G-MD040L0DB2"
+
+templ Layout(p Page, s *content.Snapshot) {
+	<!DOCTYPE html>
+	<html lang="en" class="no-js">
+		<head>
+			@head(p, s)
+		</head>
+		<body>
+			<a class="skip-link btn btn--primary" href="#content">Skip to content</a>
+			<div class="backdrop" aria-hidden="true">
+				<div class="backdrop__grid"></div>
+				for _, sp := range sparkles {
+					<span
+						if sp.twinkle {
+							class="sparkle sparkle--twinkle"
+						} else {
+							class="sparkle"
+						}
+						style={ sp.style }
+					></span>
+				}
+			</div>
+			<canvas id="grain" aria-hidden="true"></canvas>
+			if p.Gallery {
+				@gallery()
+			}
+			@header(p.Path)
+			<main id="content">
+				{ children... }
+			</main>
+			@footer(p.Year)
+			if p.ScrollTop {
+				<button class="scroll-top btn" type="button" aria-label="Scroll to top" data-hidden="true">
+					<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5" stroke-linecap="square">
+						<path d="M12 19V5M5 12l7-7 7 7"></path>
+					</svg>
+				</button>
+			}
+		</body>
+	</html>
+}
+
+templ head(p Page, s *content.Snapshot) {
+	<meta charset="utf-8"/>
+	<meta name="viewport" content="width=device-width, initial-scale=1"/>
+	<title>{ p.title() }</title>
+	<meta name="description" content={ p.description() }/>
+	if p.NoIndex {
+		<meta name="robots" content="noindex, nofollow"/>
+	} else {
+		<link rel="canonical" href={ siteURL + p.Path }/>
+	}
+	<meta name="theme-color" content="#0e0d0b"/>
+	<link rel="preload" href="/fonts/departure-mono.woff2" as="font" type="font/woff2" crossorigin/>
+	<link rel="stylesheet" href={ p.CSS }/>
+	<script type="module" src={ p.JS }></script>
+	<link rel="preconnect" href="https://fonts.googleapis.com"/>
+	<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin/>
+	<link href="https://fonts.googleapis.com/css2?family=IBM+Plex+Sans:ital,wght@0,400;0,500;0,600;1,400&display=swap" rel="stylesheet"/>
+	<!-- Apply the saved accent before first paint -->
+	<script>
+		document.documentElement.classList.remove("no-js");
+		try {
+			const a = localStorage.getItem("accent");
+			if (a && a !== "ember") document.documentElement.dataset.accent = a;
+		} catch {}
+	</script>
+	<link rel="sitemap" href="/sitemap.xml"/>
+	<link rel="icon" href="/icons/favicon.svg" type="image/svg+xml"/>
+	<link rel="icon" href="/pwd/icons/logo_x32.png" type="image/png" sizes="32x32"/>
+	<link rel="manifest" href="/site.webmanifest"/>
+	<link rel="apple-touch-icon" href="/pwd/icons/logo_x180.png"/>
+	if !p.NoIndex {
+		@seo(p, s)
+		@gtag()
+	}
+}
+
+templ seo(p Page, s *content.Snapshot) {
+	<meta property="og:title" content={ p.title() }/>
+	<meta property="og:type" content="website"/>
+	<meta property="og:url" content={ siteURL + p.Path }/>
+	<meta property="og:image" content={ siteURL + "/images/heading.png" }/>
+	<meta property="og:image:alt" content="Heading image of the site."/>
+	<meta property="og:image:type" content="image/png"/>
+	<meta property="og:image:width" content="1200"/>
+	<meta property="og:image:height" content="630"/>
+	<meta property="og:site_name" content="Omar Eloui Portfolio"/>
+	<meta property="og:description" content={ p.description() }/>
+	<meta name="twitter:card" content="summary_large_image"/>
+	<meta name="twitter:creator" content="@omareloui"/>
+	<meta name="twitter:title" content={ p.title() }/>
+	<meta name="twitter:description" content={ p.description() }/>
+	<meta name="twitter:image" content={ siteURL + "/images/heading.png" }/>
+	<meta name="twitter:image:alt" content="Heading image of the site."/>
+	@templ.JSONScript("", personLD(s)).WithType("application/ld+json")
+}
+
+// gtag loads async straight from Google (no Partytown, no extra bundle).
+templ gtag() {
+	<script async src={ "https://www.googletagmanager.com/gtag/js?id=" + gTagID }></script>
+	<script>
+		window.dataLayer = window.dataLayer || [];
+		function gtag() { dataLayer.push(arguments); }
+		gtag("js", new Date());
+		gtag("config", "G-MD040L0DB2");
+	</script>
+}
+
+templ header(path string) {
+	<header class="site-header">
+		<nav class="nav" aria-label="Main">
+			<a class="nav__brand" href="/" aria-label="Omar Eloui, home">
+				<span class="nav__logo">
+					@logo()
+				</span>
+				<span class="nav__name" data-scramble>omareloui</span>
+			</a>
+			<div class="nav__modes" role="list">
+				@modeLink(path, "/", "Professional", "Pro")
+				@modeLink(path, "/personal", "Personal", "Personal")
+			</div>
+			<div class="nav__end">
+				<a href="/guestbook" class="nav__link" aria-current={ ariaCurrent(path, "/guestbook") }>
+					<span data-scramble>Guestbook</span>
+				</a>
+				<a href="/resume" target="_blank" rel="noopener" class="nav__link nav__resume">
+					<span data-scramble>Resume</span> ↗
+				</a>
+			</div>
+		</nav>
+	</header>
+}
+
+templ modeLink(path, href, long, short string) {
+	<a role="listitem" href={ templ.SafeURL(href) } aria-current={ ariaCurrent(path, href) }>
+		<span class="nav__long">{ long }</span>
+		<span class="nav__short" aria-hidden="true">{ short }</span>
+	</a>
+}
+
+templ footer(year int) {
+	<footer class="site-footer">
+		<div class="site-footer__inner">
+			<p>© { strconv.Itoa(year) } Omar Eloui</p>
+			<p class="site-footer__made">
+				Made with <span class="heart" aria-label="love">♥</span> and
+				<a href="https://go.dev" target="_blank" rel="noopener">Go</a>
+			</p>
+			<nav class="site-footer__links" aria-label="Footer">
+				<a href="/guestbook">Guestbook</a>
+				<a href={ templ.SafeURL(content.LinksURL("portfolio-gh")) } target="_blank" rel="noopener">Source ↗</a>
+			</nav>
+		</div>
+	</footer>
+}
+
+templ logo() {
+	<svg viewBox="0 0 78 45" class="logo" aria-hidden="true">
+		<path fill="var(--text)" d="M18.907 26.7372H29.659C30.5767 31.9431 33.1738 36.711 37.1041 40.4174C33.2257 43.2984 28.3778 45 23.1143 45C10.3538 45 0 34.9251 0 22.4916C0 10.058 10.3538 0 23.1143 0C28.3778 0 33.2084 1.70161 37.1041 4.58255C33.1565 8.28903 30.5767 13.0569 29.659 18.2628H18.907V26.7372Z"></path>
+		<path fill="var(--text)" d="M45.8304 26.7372C45.311 29.3991 44.3068 31.8757 42.9216 34.1164C40.8613 32.1116 39.3376 29.5844 38.5585 26.7372H45.8304Z"></path>
+		<path fill="var(--text)" d="M45.8304 18.2628H38.5585C39.3376 15.4156 40.8613 12.8884 42.9216 10.8836C44.3068 13.1075 45.311 15.6009 45.8304 18.2628Z"></path>
+		<path fill="var(--text)" d="M78 22.4916C78 10.0749 67.6462 0 54.8857 0C42.7485 0 32.7929 9.09772 31.8406 20.6552H21.3829V24.328H31.8406C32.7929 35.9023 42.7485 44.9832 54.8857 44.9832C65.707 44.9832 74.7796 37.7555 77.3074 28.0007H73.3771C70.9532 35.7001 63.5947 41.3104 54.8684 41.3104C44.8262 41.3104 36.5674 33.8637 35.6151 24.328H77.9134C77.9654 23.7383 78 23.1149 78 22.4916ZM35.6151 20.6552C36.5674 11.1194 44.8262 3.67278 54.8857 3.67278C64.9452 3.67278 73.1867 11.1194 74.139 20.6552H35.6151Z"></path>
+	</svg>
+}
+
+templ gallery() {
+	<div class="gallery" data-is-open="false">
+		<div class="container">
+			<div class="gallery__image"></div>
+			<div class="buttons">
+				<button class="buttons__prev" tabindex="-1" type="button" aria-label="previous image">
+					<svg fill="none" stroke="currentColor" stroke-linecap="round" stroke-linejoin="round" stroke-width="2" viewBox="0 0 24 24" height="24" width="24"><polyline points="15 18 9 12 15 6"></polyline></svg>
+				</button>
+				<button class="buttons__next" tabindex="-1" type="button" aria-label="next image">
+					<svg fill="none" stroke="currentColor" stroke-linecap="round" stroke-linejoin="round" stroke-width="2" viewBox="0 0 24 24" height="24" width="24" style="rotate: 180deg"><polyline points="15 18 9 12 15 6"></polyline></svg>
+				</button>
+				<button class="buttons__close" tabindex="-1" type="button" aria-label="close gallery">
+					<svg viewBox="0 0 20 19.84" stroke="currentColor"><path d="M10.17,10l3.89-3.89a.37.37,0,1,0-.53-.53L9.64,9.43,5.75,5.54a.37.37,0,1,0-.53.53L9.11,10,5.22,13.85a.37.37,0,0,0,0,.53.34.34,0,0,0,.26.11.36.36,0,0,0,.27-.11l3.89-3.89,3.89,3.89a.34.34,0,0,0,.26.11.35.35,0,0,0,.27-.11.37.37,0,0,0,0-.53Z"></path></svg>
+				</button>
+			</div>
+			<div class="gallery__state">
+				<span class="current"></span>/<span class="total"></span>
+			</div>
+		</div>
+	</div>
+}

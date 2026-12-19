@@ -1,0 +1,134 @@
+package view
+
+import (
+	"strconv"
+
+	"github.com/omareloui/portfolio/internal/content"
+)
+
+const archLogo = "      /\\\n     /  \\\n    /\\   \\\n   /  __  \\\n  /  (  )  \\\n / __|  |__\\\n/.`        `.\\"
+
+var neofetchColors = []string{"#e8643c", "#c08a55", "#2fb3a8", "#e0bd6e", "#e85050", "#5b8def", "#c26bd9", "#ece6da"}
+
+var planLabel = map[string]string{"done": "Done", "ongoing": "Ongoing", "planned": "Planned"}
+
+templ Personal(p Page, s *content.Snapshot) {
+	@Layout(p, s) {
+		<div class="bento bento--personal">
+			@card(CardProps{Span: 12, Label: "personal", Class: "p-hero", Tag: "section", Attrs: map[string]any{"aria-labelledby": "p-title"}}) {
+				@contours("p-hero__contours", 21, 22)
+				<p class="p-hero__kicker">Hello again?</p>
+				<h1 id="p-title" class="p-hero__title">
+					Off the clock, I'm just <span class="p-hero__name">Omar</span>.
+				</h1>
+				if len(s.Greetings) > 0 {
+					<p class="p-hero__greet" aria-hidden="true">
+						<span class="p-hero__word" data-greetings={ s.GreetingsJSON }>{ s.Greetings[0] }</span><span class="p-hero__cursor">_</span>
+					</p>
+				}
+				<p class="p-hero__lead">
+					This is the side of me that doesn't fit on a resume: things I make with my hands, languages I collect, and a
+					Linux setup I keep tweaking.
+				</p>
+			}
+			for i, h := range s.Hobbies {
+				@card(CardProps{Span: 3, SpanMd: 6, Tone: h.Tone, Label: pad2(i + 1), Class: "hobby", Reveal: i}) {
+					<h2 class="hobby__title" style={ "--tone:" + h.Tone }>
+						<span data-scramble>{ h.Title }</span>
+					</h2>
+					<p class="hobby__body">{ h.Body }</p>
+					if h.Link != nil {
+						<a class="hobby__link" href={ h.Link.Href } target="_blank" rel="noopener">{ h.Link.Label } ↗</a>
+					}
+				}
+			}
+			if len(s.Greetings) > 0 {
+				@marquee(twice(s.Greetings), 40, true)
+			}
+			@card(CardProps{Span: 6, Label: "setup", Class: "setup", Tone: "#5b8def"}) {
+				<div class="neofetch">
+					<pre class="neofetch__logo" aria-hidden="true">{ archLogo }</pre>
+					<dl class="neofetch__info">
+						<div class="neofetch__head">omar<span class="accent">{ "@" }</span>workbench</div>
+						for _, kv := range s.Setup {
+							<div>
+								<dt>{ kv.Key }</dt>
+								<dd>{ kv.Value }</dd>
+							</div>
+						}
+						<div class="neofetch__colors" aria-hidden="true">
+							for _, c := range neofetchColors {
+								<span style={ "background:" + c }></span>
+							}
+						</div>
+					</dl>
+				</div>
+			}
+			@card(CardProps{Span: 6, Label: "languages", Tone: "#2fb3a8"}) {
+				<ul class="langs">
+					for _, l := range s.Languages {
+						<li>
+							<div class="langs__row">
+								<span class="langs__name">{ l.Name }</span>
+								<span class="langs__level">{ l.Level }</span>
+							</div>
+							<div class="langs__bar" role="img" aria-label={ l.Name + ": " + l.Level }>
+								for i := range 20 {
+									if i < l.Filled {
+										<span class="on"></span>
+									} else {
+										<span></span>
+									}
+								}
+							</div>
+						</li>
+					}
+				</ul>
+			}
+			@card(CardProps{Span: 5, Label: "daily routine"}) {
+				<ol class="routine">
+					for _, r := range s.Routine {
+						<li>
+							<time>{ r.Time }</time>
+							<span>{ r.What }</span>
+						</li>
+					}
+				</ol>
+			}
+			@card(CardProps{Span: 7, Label: "plans"}) {
+				<h2 class="section-title">Things I'm working toward</h2>
+				<ul class="plans">
+					for _, pl := range s.Plans {
+						<li class={ "plan plan--" + pl.Status }>
+							<span class="plan__status">{ planLabel[pl.Status] }</span>
+							<span class="plan__what">{ pl.What }</span>
+						</li>
+					}
+				</ul>
+			}
+			for i, c := range s.Counters {
+				@card(CardProps{Span: 3, SpanMd: 6, Class: "counter", Reveal: i}) {
+					<p
+						class="counter__value"
+						data-count={ strconv.FormatInt(c.Value, 10) }
+						if c.Raw {
+							data-count-from={ strconv.FormatInt(c.Value-30, 10) }
+						}
+						data-suffix={ c.Suffix }
+					>
+						{ strconv.FormatInt(c.Value, 10) }{ c.Suffix }
+					</p>
+					<p class="counter__label">{ c.Label }</p>
+				}
+			}
+			@card(CardProps{Span: 8, SpanMd: 12, Href: "/guestbook", Tone: "#e85050", Class: "guestbook-link", Label: "guestbook"}) {
+				<p class="out__title">You made it this far. Sign the guestbook?</p>
+				<p class="out__body">Say hi, leave a tip, tell me which Neovim plugin I'm missing.</p>
+			}
+			@card(CardProps{Span: 4, SpanMd: 12, Label: "paint it"}) {
+				<p class="out__body picker-note">Pick an accent:</p>
+				@accentPicker()
+			}
+		</div>
+	}
+}

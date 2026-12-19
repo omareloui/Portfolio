@@ -1,0 +1,87 @@
+/*
+ * Pixel look, shared by many components (replaces the old SCSS mixins).
+ *
+ * Stepped corners: any element in the first list gets a two-notch clip-path
+ * sized by `--pc` (defaults to --px).
+ *
+ * Pixel box: elements in the second list paint `--box-border` as a 1px
+ * "border" and their ::before paints `--box-fill`, inset by 1px. Each component
+ * sets --box-fill / --box-border / --pc in its own rules.
+ */
+
+.px,
+.px-box,
+.px-box::before,
+.btn,
+.btn::before,
+.card,
+.card::before,
+.nav__modes,
+.nav__modes::before,
+.nav__modes a,
+.gallery button,
+.gallery button::before,
+.gallery__state,
+.gallery__state::before,
+.note,
+.note::before,
+.photo img,
+.project__shot,
+.picker__swatch,
+.not-found__gif img,
+.field input,
+.field textarea,
+.field select {
+  --pc-2: calc(var(--pc, var(--px)) * 2);
+  clip-path: polygon(
+    0 var(--pc-2),
+    var(--pc, var(--px)) var(--pc-2),
+    var(--pc, var(--px)) var(--pc, var(--px)),
+    var(--pc-2) var(--pc, var(--px)),
+    var(--pc-2) 0,
+    calc(100% - var(--pc-2)) 0,
+    calc(100% - var(--pc-2)) var(--pc, var(--px)),
+    calc(100% - var(--pc, var(--px))) var(--pc, var(--px)),
+    calc(100% - var(--pc, var(--px))) var(--pc-2),
+    100% var(--pc-2),
+    100% calc(100% - var(--pc-2)),
+    calc(100% - var(--pc, var(--px))) calc(100% - var(--pc-2)),
+    calc(100% - var(--pc, var(--px))) calc(100% - var(--pc, var(--px))),
+    calc(100% - var(--pc-2)) calc(100% - var(--pc, var(--px))),
+    calc(100% - var(--pc-2)) 100%,
+    var(--pc-2) 100%,
+    var(--pc-2) calc(100% - var(--pc, var(--px))),
+    var(--pc, var(--px)) calc(100% - var(--pc, var(--px))),
+    var(--pc, var(--px)) calc(100% - var(--pc-2)),
+    0 calc(100% - var(--pc-2))
+  );
+}
+
+.px-box,
+.btn,
+.card,
+.nav__modes,
+.gallery button,
+.gallery__state,
+.note {
+  position: relative;
+  isolation: isolate;
+  background: var(--box-border, var(--line));
+
+  &::before {
+    content: "";
+    position: absolute;
+    inset: 1px;
+    z-index: -1;
+    background: var(--box-fill, var(--card));
+    transition: background 160ms;
+  }
+}
+
+.mono-label {
+  font-family: var(--font-pixel);
+  font-size: 0.75rem;
+  letter-spacing: 0.06em;
+  text-transform: uppercase;
+  color: var(--text-faint);
+}

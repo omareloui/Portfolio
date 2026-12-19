@@ -1,0 +1,32 @@
+package view
+
+import "github.com/omareloui/portfolio/internal/content"
+
+type Quote struct{ Text, Author string }
+
+templ NotFound(p Page, s *content.Snapshot, q Quote) {
+	@Layout(p, s) {
+		<div class="container not-found">
+			<div class="not-found__hero">
+				<div class="not-found__content">
+					<p class="not-found__label"><span class="accent">404</span> — Not found</p>
+					<h1>This page <em>wandered off.</em></h1>
+					<p>The link might be broken, or the page may have moved. Let's get you back on track.</p>
+					<a class="btn btn--primary" href="/">Take me home</a>
+				</div>
+				<figure class="not-found__gif">
+					<img src="/images/pulp-fiction-confused.gif" alt="John Travolta looking around, confused"/>
+				</figure>
+			</div>
+			if q.Text != "" {
+				<figure class="quote">
+					<p class="not-found__label">A quote before you go</p>
+					<blockquote>{ q.Text }</blockquote>
+					if q.Author != "" {
+						<figcaption>— { q.Author }</figcaption>
+					}
+				</figure>
+			}
+		</div>
+	}
+}

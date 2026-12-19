@@ -1,0 +1,262 @@
+// Package server wires the HTTP routes: cached pages, embedded assets, the
+// guestbook, the resume proxy and the admin.
+package server
+
+import (
+	"context"
+	"log/slog"
+	"math/rand/v2"
+	"net"
+	"net/http"
+	"strings"
+	"time"
+
+	"github.com/a-h/templ"
+
+	"github.com/omareloui/portfolio/internal/admin"
+	"github.com/omareloui/portfolio/internal/assets"
+	"github.com/omareloui/portfolio/internal/auth"
+	"github.com/omareloui/portfolio/internal/content"
+	"github.com/omareloui/portfolio/internal/db"
+	"github.com/omareloui/portfolio/internal/view"
+)
+
+type Config struct {
+	// TrustProxy uses the right-most X-Forwarded-For hop as the client IP.
+	TrustProxy bool
+	// SecureCookies marks cookies Secure (set when served over HTTPS).
+	SecureCookies bool
+	// AdminPasswordHash enables /admin when non-empty (argon2id, see `hashpw`).
+	AdminPasswordHash string
+}
+
+type Server struct {
+	cfg      Config
+	db       *db.DB
+	store    *content.Store
+	assets   *assets.Server
+	sessions *auth.Sessions
+	pages    *pageCache
+	resume   *resume
+
+	heartLimit *limiter
+	reloadCh   chan struct{}
+
+	robots, sitemap []byte
+}
+
+func New(cfg Config, database *db.DB, store *content.Store, as *assets.Server, sessions *auth.Sessions) *Server {
+	s := &Server{
+		cfg:        cfg,
+		db:         database,
+		store:      store,
+		assets:     as,
+		sessions:   sessions,
+		heartLimit: newLimiter(30, time.Minute, 10_000),
+		reloadCh:   make(chan struct{}, 1),
+	}
+	s.pages = &pageCache{build: func(year int) (map[string]templ.Component, error) {
+		return s.pageComponents(s.store.Get(), year), nil
+	}}
+	s.resume = newResume(func() {
+		if err := s.pages.rebuild(context.Background()); err != nil {
+			slog.Error("rebuild pages", "err", err)
+		}
+	})
+	s.robots = []byte("User-agent: *\nAllow: /\nDisallow: /admin\n\nSitemap: https://omareloui.com/sitemap.xml\n")
+	s.sitemap = []byte(`<?xml version="1.0" encoding="UTF-8"?>
+<urlset xmlns="http://www.sitemaps.org/schemas/sitemap/0.9">
+<url><loc>https://omareloui.com/</loc></url>
+<url><loc>https://omareloui.com/personal</loc></url>
+<url><loc>https://omareloui.com/guestbook</loc></url>
+</urlset>
+`)
+
+	store.OnChange(func(snap *content.Snapshot) {
+		s.resume.setURL(snap.Settings.ResumeURL)
+		if err := s.pages.rebuild(context.Background()); err != nil {
+			slog.Error("rebuild pages", "err", err)
+		}
+	})
+	s.resume.setURL(store.Get().Settings.ResumeURL)
+	return s
+}
+
+// Start renders the pages and runs background loops until ctx is done.
+func (s *Server) Start(ctx context.Context) error {
+	if err := s.pages.rebuild(ctx); err != nil {
+		return err
+	}
+	go s.resume.loop(ctx)
+	go s.reloadLoop(ctx)
+	go func() {
+		t := time.NewTicker(5 * time.Minute)
+		defer t.Stop()
+		for {
+			select {
+			case <-ctx.Done():
+				return
+			case <-t.C:
+				s.heartLimit.sweep()
+			}
+		}
+	}()
+	return nil
+}
+
+func (s *Server) reloadLoop(ctx context.Context) {
+	for {
+		select {
+		case <-ctx.Done():
+			return
+		case <-s.reloadCh:
+		}
+		select { // debounce
+		case <-ctx.Done():
+			return
+		case <-time.After(5 * time.Second):
+		}
+		if err := s.store.Reload(ctx); err != nil {
+			slog.Error("debounced reload", "err", err)
+		}
+	}
+}
+
+func (s *Server) Handler() http.Handler {
+	mux := http.NewServeMux()
+
+	mux.HandleFunc("GET /{$}", s.page("/"))
+	mux.HandleFunc("GET /personal", s.page("/personal"))
+	mux.HandleFunc("GET /guestbook", s.page("/guestbook"))
+	mux.HandleFunc("POST /guestbook", s.handleSign)
+	mux.HandleFunc("GET /guestbook/hearts", s.handleHearts)
+	mux.HandleFunc("POST /guestbook/{id}/heart", s.handleHeart)
+
+	mux.Handle("GET /resume", s.resume)
+	mux.Handle("GET /cv", s.resume)
+
+	mux.HandleFunc("GET /robots.txt", s.static("text/plain; charset=utf-8", s.robots))
+	mux.HandleFunc("GET /sitemap.xml", s.static("application/xml", s.sitemap))
+
+	if s.cfg.AdminPasswordHash != "" {
+		a := admin.New(admin.Config{
+			DB: s.db, Store: s.store, Sessions: s.sessions, PasswordHash: s.cfg.AdminPasswordHash,
+			CSS: s.assets.Manifest["main.css"], JS: s.assets.Manifest["main.js"], ClientIP: s.clientIP,
+			OnError: s.serverError,
+		})
+		for _, pat := range []string{"GET /admin", "GET /admin/", "POST /admin/"} {
+			mux.Handle(pat, a)
+		}
+	}
+
+	mux.HandleFunc("GET /", s.fallback)
+
+	// Rejects cross-site POSTs using Sec-Fetch-Site / Origin (stdlib CSRF guard).
+	csrf := http.NewCrossOriginProtection()
+	return s.recoverer(securityHeaders(csrf.Handler(mux)))
+}
+
+func (s *Server) page(path string) http.HandlerFunc {
+	return func(w http.ResponseWriter, r *http.Request) {
+		p := s.pages.get(path)
+		if p == nil {
+			http.Error(w, "warming up", http.StatusServiceUnavailable)
+			return
+		}
+		p.serve(w, r)
+	}
+}
+
+func (s *Server) static(ctype string, body []byte) http.HandlerFunc {
+	return func(w http.ResponseWriter, r *http.Request) {
+		w.Header().Set("Content-Type", ctype)
+		w.Header().Set("Cache-Control", "public, max-age=86400")
+		w.Write(body)
+	}
+}
+
+// fallback serves embedded files, or the 404 page.
+func (s *Server) fallback(w http.ResponseWriter, r *http.Request) {
+	p := r.URL.Path
+	if s.assets.Has(p) {
+		s.assets.Serve(w, r, p)
+		return
+	}
+	// Trailing-slash variants of real pages → canonical URL.
+	if trimmed := strings.TrimSuffix(p, "/"); trimmed != p && s.pages.get(trimmed) != nil {
+		http.Redirect(w, r, trimmed, http.StatusMovedPermanently)
+		return
+	}
+	s.notFound(w, r)
+}
+
+func (s *Server) notFound(w http.ResponseWriter, r *http.Request) {
+	snap := s.store.Get()
+	var q view.Quote
+	if snap.QuoteCount > 0 {
+		if row, err := s.db.RQ.QuoteAt(r.Context(), rand.Int64N(snap.QuoteCount)); err == nil {
+			q = view.Quote{Text: row.Text, Author: row.Author}
+		}
+	}
+	page := view.Page{
+		Title: "Page not found | Omar Eloui", Path: r.URL.Path, NoIndex: true, ScrollTop: true,
+		CSS: s.assets.Manifest["main.css"], JS: s.assets.Manifest["main.js"], Year: time.Now().Year(),
+	}
+	w.Header().Set("Content-Type", "text/html; charset=utf-8")
+	w.Header().Set("Cache-Control", "no-store")
+	w.WriteHeader(http.StatusNotFound)
+	if r.Method == http.MethodHead {
+		return
+	}
+	if err := view.NotFound(page, snap, q).Render(r.Context(), w); err != nil {
+		slog.Error("render 404", "err", err)
+	}
+}
+
+func (s *Server) serverError(w http.ResponseWriter, r *http.Request, err error) {
+	slog.Error("request failed", "method", r.Method, "path", r.URL.Path, "err", err)
+	http.Error(w, "Something broke on my end. Sorry!", http.StatusInternalServerError)
+}
+
+func (s *Server) clientIP(r *http.Request) string {
+	if s.cfg.TrustProxy {
+		if xff := r.Header.Get("X-Forwarded-For"); xff != "" {
+			parts := strings.Split(xff, ",")
+			return strings.TrimSpace(parts[len(parts)-1])
+		}
+		if xr := r.Header.Get("X-Real-Ip"); xr != "" {
+			return xr
+		}
+	}
+	host, _, err := net.SplitHostPort(r.RemoteAddr)
+	if err != nil {
+		return r.RemoteAddr
+	}
+	return host
+}
+
+func securityHeaders(next http.Handler) http.Handler {
+	return http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		h := w.Header()
+		h.Set("X-Content-Type-Options", "nosniff")
+		h.Set("Referrer-Policy", "strict-origin-when-cross-origin")
+		h.Set("X-Frame-Options", "DENY")
+		h.Set("Permissions-Policy", "camera=(), microphone=(), geolocation=(), interest-cohort=()")
+		next.ServeHTTP(w, r)
+	})
+}
+
+func (s *Server) recoverer(next http.Handler) http.Handler {
+	return http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		defer func() {
+			if v := recover(); v != nil {
+				if v == http.ErrAbortHandler {
+					panic(v)
+				}
+				slog.Error("panic", "path", r.URL.Path, "panic", v)
+				http.Error(w, "internal error", http.StatusInternalServerError)
+			}
+		}()
+		next.ServeHTTP(w, r)
+	})
+}

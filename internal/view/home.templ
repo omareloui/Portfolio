@@ -1,0 +1,221 @@
+package view
+
+import (
+	"strconv"
+	"strings"
+
+	"github.com/omareloui/portfolio/internal/content"
+)
+
+// HomeExtra holds per-render data that doesn't live in the DB.
+type HomeExtra struct {
+	ResumeLabel string // e.g. "Download PDF · 87 KB"
+}
+
+templ Home(p Page, s *content.Snapshot, x HomeExtra) {
+	@Layout(p, s) {
+		<div class="bento">
+			@card(CardProps{Span: 8, SpanMd: 7, Rows: 2, Label: "hello", Class: "hero", Tag: "section", Attrs: map[string]any{"aria-labelledby": "hero-title"}}) {
+				@contours("hero__contours", 11, 18)
+				<h1 id="hero-title" class="hero__title">
+					<span data-scramble>Omar Eloui</span>
+				</h1>
+				<p class="hero__tag">
+					Senior software engineer who builds{ " " }
+					@scribble("shiny demos")
+					{ " " }reliable backends.
+				</p>
+				<p class="hero__bio" data-stream>
+					I like the backend side of things — distributed systems, security tooling, and the developer experience that
+					ties it all together. Currently at <a href="https://www.pwc.com" target="_blank" rel="noopener">PwC</a>,
+					previously <a href="https://www.orangecyberdefense.com" target="_blank" rel="noopener">Orange Cyberdefense</a> and
+					a bank's worth of Go microservices. I started out studying languages, fell for code in 2017, and never left. Off
+					the clock I <a href="/personal">stitch leather and rice Linux</a>.
+				</p>
+				<div class="hero__actions">
+					<a class="btn btn--primary" href="#contact">Get in touch</a>
+					@socials(s.Socials)
+				</div>
+			}
+			@card(CardProps{Span: 4, SpanMd: 5, Rows: 2, Class: "photo", Label: "me"}) {
+				<figure>
+					<img src="/images/me.webp" alt="Portrait of Omar Eloui" loading="eager" fetchpriority="high" width="400" height="500"/>
+					<figcaption><span class="accent">●</span> { s.Settings.City }, { s.Settings.Country }</figcaption>
+				</figure>
+			}
+			@card(CardProps{Span: 4, SpanMd: 6, Label: "now", Class: "now", Reveal: 1}) {
+				<p class="now__date">Updated { s.Settings.NowUpdated }</p>
+				<ul>
+					for _, l := range s.Now {
+						<li>
+							{ l.Text }
+							if l.Link != nil {
+								{ " " }
+								<a href={ l.Link.Href } target="_blank" rel="noopener">{ l.Link.Label }</a>
+							}
+						</li>
+					}
+				</ul>
+			}
+			@card(CardProps{Span: 4, SpanMd: 6, Label: "local time", Reveal: 2}) {
+				@clock(s.Settings)
+			}
+			@card(CardProps{Span: 4, SpanMd: 12, Label: "resume", Class: "resume", Reveal: 3}) {
+				<p class="resume__big">One page. <span class="muted">No fluff.</span></p>
+				<a href="/resume" class="btn btn--primary resume-link" download>
+					<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5" aria-hidden="true">
+						<path d="M12 3v12m0 0-4-4m4 4 4-4M5 21h14"></path>
+					</svg>
+					<span>{ x.ResumeLabel }</span>
+				</a>
+			}
+			@marquee(s.MarqueeItems, 60, false)
+			@card(CardProps{Span: 12, Label: "experience", ID: "workexpr", Tag: "section", Attrs: map[string]any{"aria-label": "Work experience"}}) {
+				<h2 class="section-title">Where I've worked</h2>
+				<ol class="roles">
+					for i, w := range s.Work {
+						@role(i, w)
+					}
+				</ol>
+			}
+			<h2 class="bento__heading" id="projects" data-reveal>
+				<span class="accent">/</span>side-projects <span class="bento__count">{ pad2(len(s.Projects)) }</span>
+			</h2>
+			for i, pr := range s.Projects {
+				@project(i, pr)
+			}
+			@card(CardProps{Span: 7, SpanMd: 12, Label: "stack", ID: "technologies", Tag: "section", Attrs: map[string]any{"aria-label": "Tech stack"}}) {
+				<h2 class="section-title">Tools I reach for</h2>
+				<div class="stack">
+					for _, g := range s.TechGroups {
+						<div class="stack__group">
+							<h3>{ g.Title }</h3>
+							@pills(g.Items, "")
+						</div>
+					}
+				</div>
+			}
+			@card(CardProps{Span: 5, SpanMd: 12, Label: "contact", ID: "contact", Class: "contact", Tag: "section", Attrs: map[string]any{"aria-label": "Contact"}}) {
+				@contours("contact__contours", 3, 14)
+				<h2 class="contact__title">Let's build something together.</h2>
+				<p class="contact__lead">Got a role, a project, or a question? My inbox is open.</p>
+				if s.Settings.ContactEmail != "" {
+					<div class="contact__row">
+						<a class="contact__email" href={ "mailto:" + s.Settings.ContactEmail }>{ s.Settings.ContactEmail }</a>
+						<button class="btn btn--sm contact__copy" type="button" data-copy={ s.Settings.ContactEmail } aria-live="polite">Copy</button>
+					</div>
+				}
+				if s.Settings.Phone != "" {
+					<a class="contact__phone" href={ "tel:" + s.Settings.Phone }>{ s.Settings.Phone }</a>
+				}
+				@socials(s.Socials)
+			}
+			@card(CardProps{Span: 5, SpanMd: 6, Href: "/personal", Tone: "#c08a55", Class: "leather", Label: "off the clock"}) {
+				<p class="out__title">Leather, languages &amp; <span class="accent">NixOS</span></p>
+				<p class="out__body">The personal side: hobbies, my setup, what I'm working toward.</p>
+			}
+			@card(CardProps{Span: 4, SpanMd: 6, Href: "/guestbook", Tone: "#e85050", Class: "guestbook-link", Label: "guestbook"}) {
+				<p class="out__title">Sign the guestbook</p>
+				<p class="out__body">Leave a note. I read every one.</p>
+			}
+			@card(CardProps{Span: 3, SpanMd: 12, Label: "paint it"}) {
+				<p class="out__body picker-note">Pick an accent:</p>
+				@accentPicker()
+			}
+		</div>
+	}
+}
+
+templ pills(items []string, label string) {
+	<ul
+		class="pills"
+		if label != "" {
+			aria-label={ label }
+		}
+	>
+		for _, t := range items {
+			<li class="pill">{ t }</li>
+		}
+	</ul>
+}
+
+templ role(i int, w content.Work) {
+	<li class="role">
+		<details open?={ i < 2 }>
+			<summary>
+				<span class="role__dates">
+					{ w.From } —
+					if w.To != "" {
+						{ w.To }
+					} else {
+						now
+					}
+				</span>
+				<span class="role__company">
+					if w.To == "" {
+						<span class="role__now" title="Current role"></span>
+					}
+					{ w.Company }
+				</span>
+				<span class="role__title">{ w.Title }</span>
+				<span class="role__toggle" aria-hidden="true"></span>
+			</summary>
+			<div class="role__body">
+				if len(w.Bullets) > 0 {
+					<ul class="role__bullets">
+						for _, b := range w.Bullets {
+							<li>{ b }</li>
+						}
+					</ul>
+				} else {
+					<p class="role__fresh">Just started — ask me again in a few months.</p>
+				}
+				if len(w.Tech) > 0 {
+					@pills(w.Tech, "Technologies used")
+				}
+				if w.Link != "" {
+					<a class="role__link" href={ w.Link } target="_blank" rel="noopener">{ w.LinkHost } ↗</a>
+				}
+			</div>
+		</details>
+	</li>
+}
+
+templ project(i int, p content.Project) {
+	@card(CardProps{Span: 4, Tone: p.Tone, Class: "project", Tag: "article", Reveal: i % 3}) {
+		if len(p.Images) > 0 {
+			<button
+				type="button"
+				class="project__shot"
+				data-images-srcs={ strings.Join(p.Images, ",") }
+				aria-label={ "Open " + p.Title + " screenshots (" + strconv.Itoa(len(p.Images)) + ")" }
+			>
+				<img src={ p.Images[0] } alt="" loading="lazy" decoding="async"/>
+				if len(p.Images) > 1 {
+					<span class="project__count">1/{ strconv.Itoa(len(p.Images)) }</span>
+				}
+			</button>
+		}
+		<p class="project__subtitle">{ p.Subtitle }</p>
+		<h3 class="project__title">
+			<span data-scramble>{ p.Title }</span>
+		</h3>
+		<p class="project__desc">{ p.Description }</p>
+		@pills(firstN(p.Tech, 5), "")
+		<div class="project__links">
+			if p.Link != "" {
+				<a href={ p.Link } target="_blank" rel="noopener">Live ↗</a>
+			}
+			if p.GitHub != "" {
+				<a href={ p.GitHub } target="_blank" rel="noopener">Source ↗</a>
+			}
+		</div>
+	}
+}
+
+func firstN(s []string, n int) []string {
+	if len(s) > n {
+		return s[:n]
+	}
+	return s
+}

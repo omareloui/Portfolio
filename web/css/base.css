@@ -1,0 +1,245 @@
+@font-face {
+  font-family: "Departure Mono";
+  src: url("/fonts/departure-mono.woff2") format("woff2");
+  font-weight: 400;
+  font-style: normal;
+  font-display: swap;
+}
+
+/* Breakpoints (media queries can't read custom properties, so they're inlined):
+   mobile 480px · tablet 768px · desktop 1024px */
+
+:root {
+  color-scheme: dark;
+
+  /* Palette: "Workbench" */
+  --bg: #0e0d0b;
+  --card: #151411;
+  --card-2: #1c1a16;
+  --line: #2a2722;
+  --line-strong: #3d3831;
+  --text: #ece6da;
+  --text-muted: #a39d90;
+  --text-faint: #6f6a60;
+
+  --accent: #e8643c;
+  --accent-ink: #120a06;
+  --accent-soft: color-mix(in srgb, var(--accent) 14%, transparent);
+  --link: var(--text);
+
+  --px: 5px; /* pixel-corner step */
+  --radius-sm: 4px;
+
+  --font-pixel: "Departure Mono", ui-monospace, SFMono-Regular, Menlo, monospace;
+  --font-body: "IBM Plex Sans", system-ui, -apple-system, "Segoe UI", Roboto, sans-serif;
+  --font-mono: "Departure Mono", ui-monospace, SFMono-Regular, Menlo, monospace;
+
+  --ease: cubic-bezier(0.22, 1, 0.36, 1);
+  --gutter: 16px;
+  --max-w: 1180px;
+
+  /* Accent swatches (picked via the accent picker, stored in localStorage) */
+  &[data-accent="leather"] {
+    --accent: #c08a55;
+  }
+  &[data-accent="nile"] {
+    --accent: #2fb3a8;
+  }
+  &[data-accent="sand"] {
+    --accent: #e0bd6e;
+  }
+  &[data-accent="red"] {
+    --accent: #e85050;
+  }
+}
+
+*,
+*::after,
+*::before {
+  margin: 0;
+  padding: 0;
+  box-sizing: border-box;
+}
+
+::selection {
+  background: var(--accent);
+  color: var(--accent-ink);
+}
+
+html {
+  scroll-behavior: smooth;
+  scroll-padding-top: 90px;
+  -webkit-text-size-adjust: 100%;
+  background: var(--bg);
+}
+
+body {
+  position: relative;
+  background: var(--bg);
+  color: var(--text);
+  font-family: var(--font-body);
+  font-size: 1rem;
+  line-height: 1.6;
+  overflow-x: hidden;
+  -webkit-font-smoothing: antialiased;
+  min-height: 100dvh;
+  display: flex;
+  flex-direction: column;
+}
+
+h1,
+h2,
+h3,
+h4 {
+  font-family: var(--font-pixel);
+  font-weight: 400;
+  line-height: 1.1;
+  letter-spacing: -0.01em;
+}
+
+/* Text links: underline color slides in on hover */
+a {
+  color: var(--link);
+  text-decoration: underline;
+  text-decoration-color: color-mix(in srgb, var(--text) 30%, transparent);
+  text-decoration-thickness: 1px;
+  text-underline-offset: 4px;
+  transition:
+    color 200ms,
+    text-decoration-color 200ms;
+
+  &:hover {
+    color: var(--text);
+    text-decoration-color: var(--accent);
+  }
+}
+
+img {
+  max-width: 100%;
+  display: block;
+}
+
+:focus-visible {
+  outline: 2px dashed var(--accent);
+  outline-offset: 3px;
+}
+
+main {
+  position: relative;
+  flex: 1;
+}
+
+[data-reveal] {
+  opacity: 0;
+  translate: 0 14px;
+  transition:
+    opacity 700ms var(--ease),
+    translate 700ms var(--ease);
+  transition-delay: calc(var(--reveal-delay, 0) * 60ms);
+
+  &.is-visible {
+    opacity: 1;
+    translate: 0 0;
+  }
+}
+
+/* Without JS nothing would ever reveal */
+.no-js [data-reveal] {
+  opacity: 1;
+  translate: none;
+}
+
+/* Bio streamed in word-by-word */
+.word-in {
+  animation: word-fade 500ms var(--ease) both;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  html {
+    scroll-behavior: auto;
+  }
+  *,
+  *::before,
+  *::after {
+    animation-duration: 0.01ms !important;
+    animation-iteration-count: 1 !important;
+    transition-duration: 0.01ms !important;
+  }
+  [data-reveal] {
+    opacity: 1;
+    translate: none;
+  }
+}
+
+@keyframes pulse {
+  0% {
+    box-shadow: 0 0 0 0 color-mix(in srgb, var(--accent) 60%, transparent);
+  }
+  70% {
+    box-shadow: 0 0 0 7px transparent;
+  }
+  100% {
+    box-shadow: 0 0 0 0 transparent;
+  }
+}
+
+@keyframes word-fade {
+  from {
+    opacity: 0;
+    filter: blur(4px);
+  }
+  to {
+    opacity: 1;
+    filter: none;
+  }
+}
+
+@keyframes blink {
+  0%,
+  100% {
+    opacity: 1;
+  }
+  50% {
+    opacity: 0;
+  }
+}
+
+@keyframes marquee {
+  to {
+    translate: -50% 0;
+  }
+}
+
+@keyframes drift {
+  0% {
+    translate: 0 0;
+    opacity: 0;
+  }
+  15%,
+  85% {
+    opacity: 1;
+  }
+  100% {
+    translate: var(--dx, 30px) var(--dy, -120px);
+    opacity: 0;
+  }
+}
+
+@keyframes twinkle {
+  0%,
+  100% {
+    opacity: 0.15;
+  }
+  50% {
+    opacity: 0.9;
+  }
+}
+
+@keyframes heart-pop {
+  40% {
+    scale: 1.45;
+  }
+  100% {
+    scale: 1;
+  }
+}

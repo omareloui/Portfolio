@@ -1,0 +1,15 @@
+# Live reload for development: `air`
+root = "."
+tmp_dir = "tmp"
+
+[build]
+  pre_cmd = ["templ generate", "sqlc generate", "go run ./tools/assets"]
+  cmd = "go build -o ./tmp/portfolio ./cmd/portfolio"
+  entrypoint = ["./tmp/portfolio"]
+  include_ext = ["go", "templ", "sql", "css", "ts", "js", "json", "webmanifest", "svg"]
+  exclude_dir = ["tmp", "internal/assets/dist", "node_modules", ".git", ".vale"]
+  exclude_regex = ["_templ\\.go$", "\\.sql\\.go$", "sqlc_.*\\.go$"]
+  delay = 300
+
+[misc]
+  clean_on_exit = true
