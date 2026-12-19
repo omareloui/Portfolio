@@ -3,6 +3,7 @@ package server
 import (
 	"bytes"
 	"context"
+	"encoding/json"
 	"io"
 	"mime/multipart"
 	"net/http"
@@ -58,7 +59,7 @@ func newEnv(t *testing.T, resumeURL string) *env {
 	if err != nil {
 		t.Fatal(err)
 	}
-	s := New(Config{AdminPasswordHash: hash}, d, store, as, auth.NewSessions([]byte("0123456789abcdef0123456789abcdef"), false))
+	s := New(Config{AdminPasswordHash: hash, Commit: "test-sha"}, d, store, as, auth.NewSessions([]byte("0123456789abcdef0123456789abcdef"), false))
 	if err := s.pages.rebuild(ctx); err != nil {
 		t.Fatal(err)
 	}
@@ -97,6 +98,18 @@ func (e *env) do(c *http.Client, method, path string, form url.Values, hdr map[s
 	b, _ := io.ReadAll(res.Body)
 	res.Body.Close()
 	return res, string(b)
+}
+
+func TestHealthServesTheCommit(t *testing.T) {
+	e := newEnv(t, "")
+	res, body := e.do(e.client(), "GET", "/health", nil, nil)
+	if res.StatusCode != http.StatusOK {
+		t.Fatalf("status %d", res.StatusCode)
+	}
+	var h struct{ Status, Commit string }
+	if err := json.Unmarshal([]byte(body), &h); err != nil || h.Status != "ok" || h.Commit != "test-sha" {
+		t.Fatalf("body %q (err %v)", body, err)
+	}
 }
 
 func TestPages(t *testing.T) {

@@ -36,6 +36,9 @@ import (
 	"github.com/omareloui/portfolio/internal/server"
 )
 
+// commit is set at build time (-ldflags "-X main.commit=<sha>") and served by /health.
+var commit = "dev"
+
 func main() {
 	if len(os.Args) > 1 && os.Args[1] == "hashpw" {
 		if err := hashpw(); err != nil {
@@ -130,6 +133,7 @@ func run() error {
 		TrustProxy:        truthy("TRUST_PROXY"),
 		SecureCookies:     truthy("SECURE_COOKIES"),
 		AdminPasswordHash: os.Getenv("ADMIN_PASSWORD_HASH"),
+		Commit:            commit,
 	}
 	if cfg.AdminPasswordHash == "" {
 		slog.Info("ADMIN_PASSWORD_HASH not set; /admin is disabled")
@@ -152,7 +156,7 @@ func run() error {
 
 	errc := make(chan error, 1)
 	go func() {
-		slog.Info("listening", "addr", hs.Addr)
+		slog.Info("listening", "addr", hs.Addr, "commit", commit)
 		errc <- hs.ListenAndServe()
 	}()
 

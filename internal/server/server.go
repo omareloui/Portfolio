@@ -4,6 +4,7 @@ package server
 
 import (
 	"context"
+	"encoding/json"
 	"log/slog"
 	"math/rand/v2"
 	"net"
@@ -30,6 +31,8 @@ type Config struct {
 	SecureCookies bool
 	// AdminPasswordHash enables /admin when non-empty (argon2id, see `hashpw`).
 	AdminPasswordHash string
+	// Commit is the git commit the binary was built from, served by /health.
+	Commit string
 }
 
 type Server struct {
@@ -154,6 +157,14 @@ func (s *Server) Handler() http.Handler {
 
 	// English at /, the others under /es, /ar (trailing slashes redirect
 	// via fallback).
+	// Health check (deploys and the pantheon status page): up, and which
+	// commit is served.
+	mux.HandleFunc("GET /health", func(w http.ResponseWriter, r *http.Request) {
+		w.Header().Set("Content-Type", "application/json")
+		w.Header().Set("Cache-Control", "no-store")
+		_ = json.NewEncoder(w).Encode(map[string]string{"status": "ok", "commit": s.cfg.Commit})
+	})
+
 	mux.HandleFunc("GET /{$}", s.page("/"))
 	for _, l := range i18n.All {
 		if l != i18n.EN {
