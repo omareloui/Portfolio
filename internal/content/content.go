@@ -28,6 +28,8 @@ type Settings struct {
 	JobTitle     string
 	// PersonalDisabled takes /personal offline and hides links to it.
 	PersonalDisabled bool
+	// TinkerImages are the photos on the personal page's tinkering card.
+	TinkerImages []string
 	// Langs lists the languages served, English first. Translations of a
 	// disabled language stay in the DB but its pages go offline.
 	Langs []i18n.Lang
@@ -79,6 +81,20 @@ type TechGroup struct {
 type Hobby struct {
 	Title, Body, Tone string
 	Link              *Link
+	Images            []string
+}
+
+// ShelfKinds orders the personal page's shelf tabs.
+var ShelfKinds = []string{"movie", "game", "book"}
+
+type Favorite struct {
+	Title, Creator, Year, Note, Cover string
+}
+
+// Shelf is one tab of favourites; Kind is one of ShelfKinds.
+type Shelf struct {
+	Kind  string
+	Items []Favorite
 }
 
 type Language struct {
@@ -123,6 +139,7 @@ type Snapshot struct {
 	Greetings     []string
 	GreetingsJSON string
 	Hobbies       []Hobby
+	Shelves       []Shelf // one per ShelfKinds entry, possibly empty
 	Languages     []Language
 	Setup         []KV
 	Routine       []Routine
@@ -193,6 +210,7 @@ type rows struct {
 	groups   []db.TechGroup
 	greet    []db.Greeting
 	hobbies  []db.Hobby
+	favs     []db.Favorite
 	langs    []db.Language
 	setup    []db.Setup
 	routine  []db.Routine
@@ -232,6 +250,9 @@ func read(ctx context.Context, q *db.Queries) (*rows, error) {
 	}
 	if r.hobbies, err = q.ListHobbies(ctx); err != nil {
 		return nil, wrap("hobbies", err)
+	}
+	if r.favs, err = q.ListFavorites(ctx); err != nil {
+		return nil, wrap("favorites", err)
 	}
 	if r.langs, err = q.ListLanguages(ctx); err != nil {
 		return nil, wrap("languages", err)
@@ -299,6 +320,8 @@ func (r *rows) localize(l i18n.Lang) *Snapshot {
 			s.Settings.JobTitle = v
 		case "personal_disabled":
 			s.Settings.PersonalDisabled = kv.Value == "1"
+		case "tinker_images":
+			s.Settings.TinkerImages = Lines(kv.Value)
 		}
 	}
 	off := make(map[string]bool, len(r.settings))
@@ -368,8 +391,22 @@ func (r *rows) localize(l i18n.Lang) *Snapshot {
 	for _, x := range r.hobbies {
 		s.Hobbies = append(s.Hobbies, Hobby{
 			Title: pick(x.Title, x.TitleEs, x.TitleAr), Body: pick(x.Body, x.BodyEs, x.BodyAr), Tone: x.Tone,
-			Link: optLink(pick(x.LinkLabel, x.LinkLabelEs, x.LinkLabelAr), x.LinkHref),
+			Link:   optLink(pick(x.LinkLabel, x.LinkLabelEs, x.LinkLabelAr), x.LinkHref),
+			Images: Lines(x.Images),
 		})
+	}
+
+	for _, k := range ShelfKinds {
+		sh := Shelf{Kind: k}
+		for _, x := range r.favs {
+			if x.Kind == k {
+				sh.Items = append(sh.Items, Favorite{
+					Title: pick(x.Title, x.TitleEs, x.TitleAr), Creator: x.Creator, Year: x.Year,
+					Note: pick(x.Note, x.NoteEs, x.NoteAr), Cover: x.Cover,
+				})
+			}
+		}
+		s.Shelves = append(s.Shelves, sh)
 	}
 
 	for _, x := range r.langs {

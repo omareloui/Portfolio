@@ -45,6 +45,7 @@ templ Personal(p Page, s *content.Snapshot) {
 						<span data-scramble>{ h.Title }</span>
 					</h2>
 					<p class="hobby__body">{ h.Body }</p>
+					@shots(s, h.Images, s.Tf("hobby.shots", "title", h.Title, "n", strconv.Itoa(len(h.Images))), 1, "hobby__shots")
 					if h.Link != nil {
 						<a class="hobby__link" href={ h.Link.Href } target="_blank" rel="noopener">{ h.Link.Label } ↗</a>
 					}
@@ -93,6 +94,17 @@ templ Personal(p Page, s *content.Snapshot) {
 					}
 				</ul>
 			}
+			@card(CardProps{Span: 12, Label: s.T("label.tinker"), Class: "tinker", Tone: "#e0bd6e"}) {
+				<div class="tinker__text">
+					<h2 class="section-title">
+						@inline(p.Lang, s.T("tinker.title"), inlineOpts{})
+					</h2>
+					<p class="tinker__body">{ s.T("tinker.body") }</p>
+					<a class="tinker__link" href={ templ.SafeURL(content.LinksURL("voyager")) } target="_blank" rel="noopener">{ s.T("tinker.link") } ↗</a>
+				</div>
+				@shots(s, s.Settings.TinkerImages, s.Tf("tinker.shots", "n", strconv.Itoa(len(s.Settings.TinkerImages))), 1, "tinker__shots")
+				@keymap(s)
+			}
 			@card(CardProps{Span: 5, Label: s.T("label.routine")}) {
 				<ol class="routine">
 					for _, r := range s.Routine {
@@ -113,6 +125,9 @@ templ Personal(p Page, s *content.Snapshot) {
 						</li>
 					}
 				</ul>
+			}
+			@card(CardProps{Span: 12, Label: s.T("label.shelf"), Class: "shelf", Tag: "section"}) {
+				@shelf(s)
 			}
 			for i, c := range s.Counters {
 				@card(CardProps{Span: 3, SpanMd: 6, Class: "counter", Reveal: i}) {
@@ -139,4 +154,100 @@ templ Personal(p Page, s *content.Snapshot) {
 			}
 		</div>
 	}
+}
+
+templ shelf(s *content.Snapshot) {
+	<h2 class="section-title">{ s.T("shelf.heading") }</h2>
+	<div class="shelf__tabs" role="tablist" aria-label={ s.T("shelf.aria") }>
+		for i, sh := range s.Shelves {
+			<button
+				type="button"
+				role="tab"
+				class="shelf__tab"
+				id={ "shelf-tab-" + sh.Kind }
+				aria-controls={ "shelf-" + sh.Kind }
+				aria-selected={ strconv.FormatBool(i == 0) }
+				tabindex={ tabIndex(i == 0) }
+			>
+				{ s.T("shelf." + sh.Kind) }
+				<span class="shelf__n" dir="ltr">{ pad2(len(sh.Items)) }</span>
+			</button>
+		}
+	</div>
+	for i, sh := range s.Shelves {
+		<div
+			role="tabpanel"
+			id={ "shelf-" + sh.Kind }
+			aria-labelledby={ "shelf-tab-" + sh.Kind }
+			if i == 0 {
+				class="shelf__panel is-active"
+			} else {
+				class="shelf__panel"
+			}
+		>
+			<h3 class="shelf__kind mono-label">{ s.T("shelf." + sh.Kind) }</h3>
+			if len(sh.Items) == 0 {
+				<div class="shelf__empty">
+					@photoSoon(s)
+					<p>{ s.T("shelf.empty") }</p>
+				</div>
+			} else {
+				<ul class="shelf__list">
+					for _, it := range sh.Items {
+						<li class="shelf__item">
+							if it.Cover != "" {
+								<img class="shelf__cover px" src={ it.Cover } alt="" loading="lazy" decoding="async"/>
+							} else {
+								<span class="shelf__cover shelf__cover--none px" aria-hidden="true">{ initial(it.Title) }</span>
+							}
+							<div>
+								<p class="shelf__title">{ it.Title }</p>
+								if it.Creator != "" || it.Year != "" {
+									<p class="shelf__meta">{ joinNonEmpty(" · ", it.Creator, it.Year) }</p>
+								}
+								if it.Note != "" {
+									<p class="shelf__note">{ it.Note }</p>
+								}
+							</div>
+						</li>
+					}
+				</ul>
+			}
+		</div>
+	}
+}
+
+// keymap previews the Voyager layout: letters only, blank function keys.
+templ keymap(s *content.Snapshot) {
+	<figure class="keymap" dir="ltr">
+		<div class="keymap__board" role="img" aria-label={ s.T("keymap.aria") }>
+			@keymapHalf(keymapLeft, "left")
+			@keymapHalf(keymapRight, "right")
+		</div>
+		<figcaption class="keymap__legend">
+			<span class="keymap__name">{ s.T("keymap.name") }</span>
+			<span><span class="key key--hrm" aria-hidden="true">a</span>{ s.T("keymap.hrm") }</span>
+			<span><span class="key key--magic" aria-hidden="true">★</span>{ s.T("keymap.magic") }</span>
+			<span><span class="key key--repeat" aria-hidden="true">↻</span>{ s.T("keymap.repeat") }</span>
+		</figcaption>
+	</figure>
+}
+
+templ keymapHalf(rows [][]keycap, side string) {
+	<div class={ "keymap__half keymap__half--" + side }>
+		for i, row := range rows {
+			for _, k := range row {
+				<span
+					if k.Kind == "" {
+						class="key"
+					} else {
+						class={ "key key--" + k.Kind }
+					}
+					if i == len(rows)-1 {
+						data-thumb
+					}
+				>{ k.Label }</span>
+			}
+		}
+	</div>
 }

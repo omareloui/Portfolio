@@ -239,7 +239,7 @@ INSERT INTO greetings (pos, text) VALUES
 
 INSERT INTO hobbies (pos, title, body, tone, link_label, link_href) VALUES
   (1, 'Leatherwork', 'Wallets, card holders, straps — cut, stitched and burnished by hand. Slow work, and that''s the point.',
-   '#b07a4a', '@odinleatherstore', 'https://links.omareloui.com/odin-ig?s=portfolio'),
+   '#b07a4a', '', ''),
   (2, 'Languages', 'Studied Spanish and English at Al-Alsun before code stole me. Arabic at home, English at work, Spanish when nobody''s listening.',
    '#2fa39a', '', ''),
   (3, 'Ricing Linux', 'NixOS with the whole machine in a flake, and a Neovim config I will never call finished.',

@@ -15,6 +15,21 @@ type Counter struct {
 	Suffix  string
 }
 
+type Favorite struct {
+	ID      int64
+	Pos     int64
+	Kind    string
+	Title   string
+	TitleEs string
+	TitleAr string
+	Creator string
+	Year    string
+	Note    string
+	NoteEs  string
+	NoteAr  string
+	Cover   string
+}
+
 type Greeting struct {
 	ID   int64
 	Pos  int64
@@ -52,6 +67,7 @@ type Hobby struct {
 	LinkLabelEs string
 	LinkLabelAr string
 	LinkHref    string
+	Images      string
 }
 
 type Language struct {

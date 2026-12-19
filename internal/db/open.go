@@ -17,6 +17,9 @@ import (
 //go:embed schema.sql
 var schemaSQL string
 
+//go:embed migrations/002_media.sql
+var migration002 string
+
 //go:embed seed.sql
 var seedSQL string
 
@@ -103,6 +106,7 @@ func (d *DB) Close() error {
 // migrations[i] upgrades user_version i → i+1. Append only.
 var migrations = []string{
 	schemaSQL,
+	migration002,
 }
 
 func migrate(ctx context.Context, w *sql.DB) error {

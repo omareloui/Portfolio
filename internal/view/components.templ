@@ -2,6 +2,7 @@ package view
 
 import (
 	"strconv"
+	"strings"
 
 	"github.com/omareloui/portfolio/internal/content"
 )
@@ -163,4 +164,39 @@ templ clock(s *content.Snapshot) {
 			<div class="clock__bar" dir="ltr" aria-hidden="true" data-bar="you"><span></span></div>
 		</div>
 	</div>
+}
+
+// shots is a photo stack that opens the gallery with every src: up to n
+// thumbnails, or n "photo soon" placeholders while srcs is empty.
+templ shots(s *content.Snapshot, srcs []string, aria string, n int, class string) {
+	if len(srcs) == 0 {
+		<div class={ "shots shots--soon " + class } data-n={ strconv.Itoa(n) }>
+			for range n {
+				@photoSoon(s)
+			}
+		</div>
+	} else {
+		<button
+			type="button"
+			class={ "shots " + class }
+			data-n={ strconv.Itoa(min(n, len(srcs))) }
+			data-images-srcs={ strings.Join(srcs, ",") }
+			aria-label={ aria }
+		>
+			for _, src := range srcs[:min(n, len(srcs))] {
+				<span class="shots__shot px"><img src={ src } alt="" loading="lazy" decoding="async"/></span>
+			}
+			if len(srcs) > 1 {
+				<span class="shots__count" dir="ltr">{ strconv.Itoa(len(srcs)) }</span>
+			}
+		</button>
+	}
+}
+
+// photoSoon holds a photo's place until there is one.
+templ photoSoon(s *content.Snapshot) {
+	<span class="photo-soon px">
+		<span class="photo-soon__icon" aria-hidden="true"></span>
+		<span class="photo-soon__label">{ s.T("photo.soon") }</span>
+	</span>
 }

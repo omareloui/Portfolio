@@ -1,4 +1,5 @@
--- Schema v1. Applied by migrate.go when PRAGMA user_version < 1.
+-- Schema v1. Applied by open.go when PRAGMA user_version < 1; later changes
+-- live in migrations/ and are applied in order after it.
 -- Text columns are NOT NULL DEFAULT '' so the generated Go types are plain strings.
 -- List-ish fields (bullets, tech, images, items) hold one item per line.
 -- `pos` orders rows on the page (ascending), editable in the admin.

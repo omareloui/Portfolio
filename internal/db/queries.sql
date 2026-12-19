@@ -25,6 +25,9 @@ SELECT * FROM greetings ORDER BY pos, id;
 -- name: ListHobbies :many
 SELECT * FROM hobbies ORDER BY pos, id;
 
+-- name: ListFavorites :many
+SELECT * FROM favorites ORDER BY kind, pos, id;
+
 -- name: ListLanguages :many
 SELECT * FROM languages ORDER BY pos, id;
 

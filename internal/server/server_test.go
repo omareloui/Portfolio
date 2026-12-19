@@ -471,6 +471,59 @@ func TestAdmin(t *testing.T) {
 	}
 }
 
+func TestPersonalMedia(t *testing.T) {
+	e := newEnv(t, "")
+	c := e.client()
+
+	// Fresh seed: no photos or favourites yet, so placeholders show, and the
+	// leather card no longer links to Instagram.
+	_, p := e.do(c, "GET", "/personal", nil, nil)
+	for _, want := range []string{"photo soon", "Still picking these", `role="tablist"`, `id="shelf-movie"`, `id="shelf-book"`, "links.omareloui.com/voyager?s=portfolio"} {
+		if !strings.Contains(p, want) {
+			t.Errorf("fresh /personal missing %q", want)
+		}
+	}
+	if !strings.Contains(p, `class="gallery"`) {
+		t.Error("/personal has no gallery for its photos")
+	}
+	if strings.Contains(p, "odin-ig") {
+		t.Error("leather card still links to Instagram")
+	}
+
+	if res, _ := e.do(c, "POST", "/admin/login", url.Values{"password": {testPassword}}, nil); res.Header.Get("Location") != "/admin" {
+		t.Fatal("login failed")
+	}
+	res, _ := e.do(c, "POST", "/admin/hobbies/1", url.Values{
+		"pos": {"1"}, "title": {"Leatherwork"}, "tone": {"#b07a4a"},
+		"images": {"/images/hobbies/leather/01.webp\n\n/images/hobbies/leather/02.webp"},
+	}, nil)
+	if res.StatusCode != http.StatusSeeOther {
+		t.Fatalf("save hobby: %d", res.StatusCode)
+	}
+	res, _ = e.do(c, "POST", "/admin/shelf/new", url.Values{
+		"pos": {"1"}, "kind": {"book"}, "title": {"Dune"}, "title_ar": {"كثيب"}, "creator": {"Frank Herbert"}, "year": {"1965"},
+	}, nil)
+	if res.StatusCode != http.StatusSeeOther {
+		t.Fatalf("save favourite: %d", res.StatusCode)
+	}
+	if res, _ := e.do(c, "POST", "/admin/shelf/new", url.Values{"pos": {"1"}, "kind": {"podcast"}, "title": {"x"}}, nil); res.StatusCode != http.StatusUnprocessableEntity {
+		t.Errorf("bad shelf kind accepted: %d", res.StatusCode)
+	}
+
+	_, p = e.do(c, "GET", "/personal", nil, nil)
+	for _, want := range []string{
+		`data-images-srcs="/images/hobbies/leather/01.webp,/images/hobbies/leather/02.webp"`,
+		"Dune", "Frank Herbert · 1965",
+	} {
+		if !strings.Contains(p, want) {
+			t.Errorf("/personal missing %q", want)
+		}
+	}
+	if _, p := e.do(c, "GET", "/ar/personal", nil, nil); !strings.Contains(p, "كثيب") {
+		t.Error("arabic favourite title not shown")
+	}
+}
+
 func TestPersonalDisabled(t *testing.T) {
 	e := newEnv(t, "")
 	c := e.client()

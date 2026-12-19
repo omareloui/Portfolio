@@ -3,7 +3,7 @@ import { initEffects } from "./effects";
 import { initGuestbook } from "./guestbook";
 import { initDots } from "./motion/dots";
 import { initMarquee } from "./motion/marquee";
-import { initClock, initGallery, initGreetings, initHeader, initHome, initScrollTop } from "./ui";
+import { initClock, initGallery, initGreetings, initHeader, initHome, initScrollTop, initTabs } from "./ui";
 
 initHeader();
 initScrollTop();
@@ -12,6 +12,7 @@ initClock();
 initGallery();
 initHome();
 initGreetings();
+initTabs();
 initGuestbook();
 initMarquee();
 initDots();

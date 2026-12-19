@@ -117,9 +117,9 @@ export function initClock() {
   setInterval(render, 30_000);
 }
 
-/** Project screenshots → gallery, and the copy-email button. */
+/** Project screenshots and photo stacks → gallery, and the copy-email button. */
 export function initHome() {
-  document.querySelectorAll<HTMLButtonElement>(".project__shot").forEach(btn => {
+  document.querySelectorAll<HTMLButtonElement>(".project__shot, button.shots").forEach(btn => {
     btn.addEventListener("click", () => {
       const srcs = (btn.dataset.imagesSrcs ?? "").split(",").filter(Boolean);
       dispatchEvent(new CustomEvent("opengallery", { detail: srcs }));
@@ -234,5 +234,42 @@ export function initGallery() {
     else if (e.code === "ArrowLeft") step(-fwd);
     else if (e.code === "KeyL") step(1);
     else if (e.code === "KeyH") step(-1);
+  });
+}
+
+/** Tab lists (the personal page's shelf): click or arrow keys switch panels. */
+export function initTabs() {
+  document.querySelectorAll<HTMLElement>('[role="tablist"]').forEach(list => {
+    const tabs = [...list.querySelectorAll<HTMLButtonElement>('[role="tab"]')];
+
+    function select(tab: HTMLButtonElement) {
+      for (const t of tabs) {
+        const on = t === tab;
+        t.setAttribute("aria-selected", String(on));
+        t.tabIndex = on ? 0 : -1;
+        document.getElementById(t.getAttribute("aria-controls") ?? "")?.classList.toggle("is-active", on);
+      }
+    }
+
+    list.addEventListener("click", e => {
+      const tab = (e.target as Element).closest<HTMLButtonElement>('[role="tab"]');
+      if (tab) select(tab);
+    });
+    list.addEventListener("keydown", e => {
+      const i = tabs.indexOf(document.activeElement as HTMLButtonElement);
+      if (i < 0) return;
+      const fwd = document.documentElement.dir === "rtl" ? -1 : 1;
+      const next = {
+        ArrowRight: i + fwd,
+        ArrowLeft: i - fwd,
+        Home: 0,
+        End: tabs.length - 1,
+      }[e.key];
+      if (next === undefined) return;
+      e.preventDefault();
+      const tab = tabs[(next + tabs.length) % tabs.length]!;
+      select(tab);
+      tab.focus();
+    });
   });
 }

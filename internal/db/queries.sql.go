@@ -177,6 +177,46 @@ func (q *Queries) ListCounters(ctx context.Context) ([]Counter, error) {
 	return items, nil
 }
 
+const listFavorites = `-- name: ListFavorites :many
+SELECT id, pos, kind, title, title_es, title_ar, creator, year, note, note_es, note_ar, cover FROM favorites ORDER BY kind, pos, id
+`
+
+func (q *Queries) ListFavorites(ctx context.Context) ([]Favorite, error) {
+	rows, err := q.db.QueryContext(ctx, listFavorites)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	items := []Favorite{}
+	for rows.Next() {
+		var i Favorite
+		if err := rows.Scan(
+			&i.ID,
+			&i.Pos,
+			&i.Kind,
+			&i.Title,
+			&i.TitleEs,
+			&i.TitleAr,
+			&i.Creator,
+			&i.Year,
+			&i.Note,
+			&i.NoteEs,
+			&i.NoteAr,
+			&i.Cover,
+		); err != nil {
+			return nil, err
+		}
+		items = append(items, i)
+	}
+	if err := rows.Close(); err != nil {
+		return nil, err
+	}
+	if err := rows.Err(); err != nil {
+		return nil, err
+	}
+	return items, nil
+}
+
 const listGreetings = `-- name: ListGreetings :many
 SELECT id, pos, text FROM greetings ORDER BY pos, id
 `
@@ -287,7 +327,7 @@ func (q *Queries) ListHeartState(ctx context.Context) ([]ListHeartStateRow, erro
 }
 
 const listHobbies = `-- name: ListHobbies :many
-SELECT id, pos, title, title_es, title_ar, body, body_es, body_ar, tone, link_label, link_label_es, link_label_ar, link_href FROM hobbies ORDER BY pos, id
+SELECT id, pos, title, title_es, title_ar, body, body_es, body_ar, tone, link_label, link_label_es, link_label_ar, link_href, images FROM hobbies ORDER BY pos, id
 `
 
 func (q *Queries) ListHobbies(ctx context.Context) ([]Hobby, error) {
@@ -313,6 +353,7 @@ func (q *Queries) ListHobbies(ctx context.Context) ([]Hobby, error) {
 			&i.LinkLabelEs,
 			&i.LinkLabelAr,
 			&i.LinkHref,
+			&i.Images,
 		); err != nil {
 			return nil, err
 		}

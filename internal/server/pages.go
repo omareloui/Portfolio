@@ -187,6 +187,7 @@ func (s *Server) pageComponents(all content.Snapshots, year int) map[string]temp
 
 		personal := base
 		personal.Path = "/personal"
+		personal.Gallery = true // hobby and tinkering photos
 		personal.Title = snap.T("personal.title")
 		personal.Description = snap.T("personal.description")
 

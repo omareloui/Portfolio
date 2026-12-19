@@ -244,3 +244,30 @@ func twice(s []string) []string {
 	out = append(out, s...)
 	return append(out, s...)
 }
+
+// tabIndex keeps only the selected tab in the tab order (roving tabindex).
+func tabIndex(selected bool) string {
+	if selected {
+		return "0"
+	}
+	return "-1"
+}
+
+// initial is the first letter of s, for a cover placeholder.
+func initial(s string) string {
+	for _, r := range s {
+		return strings.ToUpper(string(r))
+	}
+	return "?"
+}
+
+// joinNonEmpty joins the non-empty parts with sep.
+func joinNonEmpty(sep string, parts ...string) string {
+	out := parts[:0:0]
+	for _, p := range parts {
+		if p != "" {
+			out = append(out, p)
+		}
+	}
+	return strings.Join(out, sep)
+}

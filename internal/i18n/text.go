@@ -101,6 +101,8 @@ var Defaults = map[string]Text{
 	"label.routine":     {EN: "daily routine", ES: "rutina diaria", AR: "يومي"},
 	"label.plans":       {EN: "plans", ES: "planes", AR: "خطط"},
 	"label.guestbook_p": {Note: "Guestbook card label on /personal", EN: "guestbook", ES: "visitas", AR: "دفتر-الزوار"},
+	"label.tinker":      {EN: "tinkering", ES: "cacharreo", AR: "تفنيص"},
+	"label.shelf":       {EN: "shelf", ES: "estante", AR: "الرف"},
 
 	// ---- home ----
 	"home.tag": {Note: "Hero tagline. ~~x~~ = scribbled out",
@@ -171,7 +173,27 @@ var Defaults = map[string]Text{
 	"plan.ongoing":      {EN: "Ongoing", ES: "En curso", AR: "شغال فيها"},
 	"plan.planned":      {EN: "Planned", ES: "Pendiente", AR: "في الخطة"},
 	"personal.gb_title": {EN: "You made it this far. Sign the guestbook?", ES: "Llegaste hasta aquí. ¿Firmas el libro de visitas?", AR: "وصلت لحد هنا. تكتب في دفتر الزوار؟"},
-	"personal.gb_body":  {EN: "Say hi, leave a tip, tell me which Neovim plugin I'm missing.", ES: "Saluda, deja un consejo, dime qué plugin de Neovim me falta.", AR: "قول أهلاً، سيب نصيحة، أو قولّي أنهي بلجن Neovim ناقصني."},
+	"tinker.title":      {Note: "*x* = accent color", EN: "Tinkering with my *Voyager*", ES: "Cacharreando con mi *Voyager*", AR: "بفنّص في الـ *Voyager*"},
+	"tinker.body": {
+		EN: "A split, low-profile keyboard running Magic Sturdy, a layout I keep re-tuning. Same itch as the NixOS config, just with switches.",
+		ES: "Un teclado partido y de perfil bajo con Magic Sturdy, una distribución que no paro de reajustar. La misma manía que con la configuración de NixOS, pero con switches.",
+		AR: "كيبورد سبليت لو-بروفايل على ليّاوت Magic Sturdy، ومابطّلش أعدّل فيه. نفس هوس كونفيج الـ NixOS، بس بسويتشات."},
+	"tinker.link":      {EN: "My Voyager config", ES: "Mi configuración del Voyager", AR: "كونفيج الـ Voyager بتاعي"},
+	"keymap.name":      {Note: "Caption of the keyboard preview", EN: "Magic Sturdy · home row mods", ES: "Magic Sturdy · home row mods", AR: "Magic Sturdy · home row mods"},
+	"keymap.aria":      {EN: "My Voyager keyboard layout: Magic Sturdy with home row mods", ES: "La distribución de mi teclado Voyager: Magic Sturdy con home row mods", AR: "ليّاوت كيبورد الـ Voyager بتاعي: Magic Sturdy مع home row mods"},
+	"keymap.hrm":       {Note: "Legend: underlined keys", EN: "tap letter, hold modifier", ES: "toque: letra, mantener: modificador", AR: "دوسة = حرف، ضغطة طويلة = مودِفاير"},
+	"keymap.magic":     {Note: "Legend: the ★ key", EN: "magic key", ES: "tecla mágica", AR: "الزرار السحري"},
+	"keymap.repeat":    {Note: "Legend: the ↻ key", EN: "repeat key", ES: "repetir", AR: "زرار التكرار"},
+	"tinker.shots":     {Note: "{n} = number of photos", EN: "Open tinkering photos ({n})", ES: "Ver fotos de cacharreo ({n})", AR: "افتح صور التفنيص ({n})"},
+	"hobby.shots":      {Note: "{title}, {n}", EN: "Open {title} photos ({n})", ES: "Ver fotos de {title} ({n})", AR: "افتح صور {title} ({n})"},
+	"photo.soon":       {Note: "Placeholder where a photo will go", EN: "photo soon", ES: "foto pronto", AR: "الصورة جاية"},
+	"shelf.heading":    {EN: "Things I keep coming back to", ES: "Cosas a las que siempre vuelvo", AR: "حاجات دايماً برجعلها"},
+	"shelf.aria":       {EN: "Favourite movies, games and books", ES: "Películas, juegos y libros favoritos", AR: "أفلام وألعاب وكتب بحبها"},
+	"shelf.movie":      {Note: "Shelf tab", EN: "Movies", ES: "Películas", AR: "أفلام"},
+	"shelf.game":       {Note: "Shelf tab", EN: "Games", ES: "Juegos", AR: "ألعاب"},
+	"shelf.book":       {Note: "Shelf tab", EN: "Books", ES: "Libros", AR: "كتب"},
+	"shelf.empty":      {Note: "Shelf tab with no items yet", EN: "Still picking these. Check back soon.", ES: "Todavía los estoy eligiendo. Vuelve pronto.", AR: "لسه بختارهم. ارجع قريب."},
+	"personal.gb_body": {EN: "Say hi, leave a tip, tell me which Neovim plugin I'm missing.", ES: "Saluda, deja un consejo, dime qué plugin de Neovim me falta.", AR: "قول أهلاً، سيب نصيحة، أو قولّي أنهي بلجن Neovim ناقصني."},
 
 	// ---- guestbook ----
 	"gb.heading": {EN: "Leave a note", ES: "Deja una nota", AR: "سيب رسالة"},

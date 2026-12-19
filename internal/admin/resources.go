@@ -185,6 +185,19 @@ var Resources = []*Resource{
 			{Col: "tone", Label: "Tone", Kind: Color},
 			{Col: "link_label", Label: "Link label", Kind: Text, Opt: true, I18n: true},
 			{Col: "link_href", Label: "Link URL", Kind: URL, Opt: true},
+			{Col: "images", Label: "Photos", Kind: Lines, Opt: true, Hint: "One path per line, e.g. /images/hobbies/leather/01.webp. Empty shows a “photo soon” placeholder."},
+		},
+	},
+	{
+		Slug: "shelf", Title: "Shelf", Table: "favorites", Ordered: true, OrderBy: "kind, pos, id",
+		List: []string{"kind", "pos", "title", "creator"},
+		Fields: []Field{
+			{Col: "kind", Label: "Kind", Kind: Select, Options: []string{"movie", "game", "book"}},
+			{Col: "title", Label: "Title", Kind: Text, I18n: true},
+			{Col: "creator", Label: "By", Kind: Text, Opt: true, Hint: "Director, studio or author."},
+			{Col: "year", Label: "Year", Kind: Text, Opt: true},
+			{Col: "note", Label: "Note", Kind: Text, Opt: true, I18n: true, Hint: "One line on why it stuck."},
+			{Col: "cover", Label: "Cover", Kind: URL, Opt: true, Hint: "e.g. /images/shelf/dune.webp"},
 		},
 	},
 	{
@@ -255,6 +268,7 @@ var SettingKeys = []Field{
 	{Col: "contact_email", Label: "Contact email", Kind: Text, Opt: true},
 	{Col: "phone", Label: "Phone", Kind: Text, Opt: true},
 	{Col: "resume_url", Label: "Resume PDF URL", Kind: URL, Opt: true, Hint: "Fetched hourly and served at /resume."},
+	{Col: "tinker_images", Label: "Tinkering photos", Kind: Lines, Opt: true, Hint: "Personal page's tinkering card. One path per line, e.g. /images/tinker/voyager-01.webp; the first shows, clicking opens them all. Empty shows a placeholder."},
 	{Col: "personal_disabled", Label: "Hide personal page", Kind: Bool, Hint: "/personal returns 404 and every link to it disappears."},
 	{Col: "lang_es_disabled", Label: "Disable Spanish", Kind: Bool, Hint: "/es pages redirect to English and the language drops out of the switcher, hreflang and sitemap. Translations are kept."},
 	{Col: "lang_ar_disabled", Label: "Disable Arabic", Kind: Bool, Hint: "/ar pages redirect to English and the language drops out of the switcher, hreflang and sitemap. Translations are kept."},
