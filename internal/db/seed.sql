@@ -250,7 +250,7 @@ INSERT INTO hobbies (pos, title, body, tone, link_label, link_href) VALUES
 INSERT INTO languages (pos, name, level, pct) VALUES
   (1, 'Arabic', 'Native', 100),
   (2, 'English', 'Fluent', 92),
-  (3, 'Spanish', 'Conversational', 65);
+  (3, 'Spanish', 'Beginner', 25);
 
 INSERT INTO setup (pos, key, value) VALUES
   (1, 'os', 'NixOS'),
@@ -274,7 +274,7 @@ INSERT INTO plans (pos, what, status) VALUES
   (3, 'Senior engineer role', 'done'),
   (4, 'Fully declarative Nix setup', 'ongoing'),
   (5, 'Reopen the leather shop', 'ongoing'),
-  (6, 'Get fluent in Spanish again', 'planned'),
+  (6, 'Get conversational in Spanish', 'planned'),
   (7, 'Ship an open-source tool people use', 'planned');
 
 INSERT INTO counters (pos, value, label, raw, suffix) VALUES
