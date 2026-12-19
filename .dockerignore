@@ -1,6 +1,5 @@
 .git
 .claude
-.vale
 node_modules
 dist
 tmp
