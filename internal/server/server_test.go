@@ -1,0 +1,822 @@
+package server
+
+import (
+	"bytes"
+	"context"
+	"encoding/json"
+	"io"
+	"mime/multipart"
+	"net/http"
+	"net/http/cookiejar"
+	"net/http/httptest"
+	"net/url"
+	"path/filepath"
+	"strings"
+	"sync/atomic"
+	"testing"
+	"time"
+
+	"github.com/omareloui/portfolio/internal/admin"
+	"github.com/omareloui/portfolio/internal/assets"
+	"github.com/omareloui/portfolio/internal/auth"
+	"github.com/omareloui/portfolio/internal/content"
+	"github.com/omareloui/portfolio/internal/db"
+	"github.com/omareloui/portfolio/internal/i18n"
+)
+
+const testPassword = "correct-horse-battery"
+
+type env struct {
+	t   *testing.T
+	srv *Server
+	ts  *httptest.Server
+	db  *db.DB
+}
+
+func newEnv(t *testing.T, resumeURL string) *env {
+	t.Helper()
+	ctx := context.Background()
+
+	d, err := db.Open(ctx, filepath.Join(t.TempDir(), "test.db"))
+	if err != nil {
+		t.Fatal(err)
+	}
+	t.Cleanup(func() { d.Close() })
+	// Don't reach out to Google from tests.
+	if _, err := d.W.Exec(`UPDATE settings SET value = ? WHERE key = 'resume_url'`, resumeURL); err != nil {
+		t.Fatal(err)
+	}
+
+	store, err := content.NewStore(ctx, d.RQ)
+	if err != nil {
+		t.Fatal(err)
+	}
+	as, err := assets.New()
+	if err != nil {
+		t.Fatal(err)
+	}
+	hash, err := auth.HashPassword(testPassword)
+	if err != nil {
+		t.Fatal(err)
+	}
+	s := New(Config{AdminPasswordHash: hash, Commit: "test-sha"}, d, store, as, auth.NewSessions([]byte("0123456789abcdef0123456789abcdef"), false))
+	if err := s.pages.rebuild(ctx); err != nil {
+		t.Fatal(err)
+	}
+	ts := httptest.NewServer(s.Handler())
+	t.Cleanup(ts.Close)
+	return &env{t: t, srv: s, ts: ts, db: d}
+}
+
+// client follows no redirects, keeps cookies, and sends a same-origin Origin.
+func (e *env) client() *http.Client {
+	jar, _ := cookiejar.New(nil)
+	return &http.Client{
+		Jar:           jar,
+		CheckRedirect: func(*http.Request, []*http.Request) error { return http.ErrUseLastResponse },
+	}
+}
+
+func (e *env) do(c *http.Client, method, path string, form url.Values, hdr map[string]string) (*http.Response, string) {
+	e.t.Helper()
+	var body io.Reader
+	if form != nil {
+		body = strings.NewReader(form.Encode())
+	}
+	req, _ := http.NewRequest(method, e.ts.URL+path, body)
+	if form != nil {
+		req.Header.Set("Content-Type", "application/x-www-form-urlencoded")
+	}
+	req.Header.Set("Origin", e.ts.URL)
+	for k, v := range hdr {
+		req.Header.Set(k, v)
+	}
+	res, err := c.Do(req)
+	if err != nil {
+		e.t.Fatal(err)
+	}
+	b, _ := io.ReadAll(res.Body)
+	res.Body.Close()
+	return res, string(b)
+}
+
+func TestHealthServesTheCommit(t *testing.T) {
+	e := newEnv(t, "")
+	res, body := e.do(e.client(), "GET", "/health", nil, nil)
+	if res.StatusCode != http.StatusOK {
+		t.Fatalf("status %d", res.StatusCode)
+	}
+	var h struct{ Status, Commit string }
+	if err := json.Unmarshal([]byte(body), &h); err != nil || h.Status != "ok" || h.Commit != "test-sha" {
+		t.Fatalf("body %q (err %v)", body, err)
+	}
+}
+
+func TestPages(t *testing.T) {
+	e := newEnv(t, "")
+	c := e.client()
+
+	for _, p := range []string{"/", "/personal", "/guestbook"} {
+		res, body := e.do(c, "GET", p, nil, nil)
+		if res.StatusCode != 200 {
+			t.Fatalf("%s: status %d", p, res.StatusCode)
+		}
+		if !strings.Contains(body, `<span class="nav__name" data-scramble dir="ltr">omareloui</span>`) {
+			t.Errorf("%s: header should say omareloui", p)
+		}
+	}
+
+	_, home := e.do(c, "GET", "/", nil, nil)
+	for _, want := range []string{"Alsun Yearbook", "Orange Cyberdefense", "Settling in as Senior Associate SWE at", "Africa/Cairo"} {
+		if !strings.Contains(home, want) {
+			t.Errorf("home missing %q", want)
+		}
+	}
+	if strings.Contains(home, "Illustrator") {
+		t.Error("hidden tech group (workspace) leaked onto the home page")
+	}
+
+	// Encodings + conditional GET
+	res, _ := e.do(c, "GET", "/", nil, map[string]string{"Accept-Encoding": "br"})
+	if res.Header.Get("Content-Encoding") != "br" {
+		t.Fatalf("want br, got %q", res.Header.Get("Content-Encoding"))
+	}
+	etag := res.Header.Get("ETag")
+	res, _ = e.do(c, "GET", "/", nil, map[string]string{"Accept-Encoding": "br", "If-None-Match": etag})
+	if res.StatusCode != http.StatusNotModified {
+		t.Fatalf("want 304, got %d", res.StatusCode)
+	}
+}
+
+func TestI18nPages(t *testing.T) {
+	e := newEnv(t, "")
+	c := e.client()
+
+	cases := []struct {
+		path, lang, dir string
+		want            []string
+	}{
+		{"/", "en", "ltr", []string{"Where I&#39;ve worked", "Oct 2026", `hreflang="es" href="https://omareloui.com/es"`}},
+		{"/es", "es", "ltr", []string{"Dónde he trabajado", "oct 2026", "Desarrollador back-end", `<link rel="canonical" href="https://omareloui.com/es">`, `href="/es/guestbook"`}},
+		{"/ar", "ar-EG", "rtl", []string{"اشتغلت فين", "أكتوبر 2026", "مطوّر باك إند", "القاهرة", "IBM+Plex+Sans+Arabic"}},
+		{"/es/personal", "es", "ltr", []string{"Fuera del trabajo | Omar Eloui", "Hecho"}},
+		{"/ar/personal", "ar-EG", "rtl", []string{"خلصت", "لغتي الأم"}},
+		{"/ar/guestbook", "ar-EG", "rtl", []string{"سيب رسالة", `name="lang" value="ar"`}},
+	}
+	for _, tc := range cases {
+		res, body := e.do(c, "GET", tc.path, nil, nil)
+		if res.StatusCode != 200 {
+			t.Fatalf("%s: status %d", tc.path, res.StatusCode)
+		}
+		if !strings.Contains(body, `<html lang="`+tc.lang+`" dir="`+tc.dir+`"`) {
+			t.Errorf("%s: wrong lang/dir", tc.path)
+		}
+		for _, w := range tc.want {
+			if !strings.Contains(body, w) {
+				t.Errorf("%s: missing %q", tc.path, w)
+			}
+		}
+	}
+
+	// Trailing slash → canonical, unknown localized path → localized 404.
+	if res, _ := e.do(c, "GET", "/es/", nil, nil); res.StatusCode != http.StatusMovedPermanently || res.Header.Get("Location") != "/es" {
+		t.Errorf("/es/: %d %s", res.StatusCode, res.Header.Get("Location"))
+	}
+	if res, body := e.do(c, "GET", "/ar/nope", nil, nil); res.StatusCode != 404 || !strings.Contains(body, "تاهت") {
+		t.Errorf("/ar/nope: %d", res.StatusCode)
+	}
+
+	if _, sm := e.do(c, "GET", "/sitemap.xml", nil, nil); !strings.Contains(sm, "<loc>https://omareloui.com/ar/guestbook</loc>") {
+		t.Error("sitemap missing localized pages")
+	}
+
+	// A guestbook error from the Arabic page comes back in Arabic, to /ar.
+	res, _ := e.do(c, "POST", "/guestbook", url.Values{"lang": {"ar"}, "name": {""}, "message": {""}}, nil)
+	loc, _ := url.Parse(res.Header.Get("Location"))
+	if loc.Path != "/ar/guestbook" || loc.Query().Get("error") != "اسم ورسالة الاتنين لو سمحت." {
+		t.Errorf("ar guestbook error: %s", res.Header.Get("Location"))
+	}
+	res, _ = e.do(c, "POST", "/guestbook", url.Values{"lang": {"es"}, "name": {"Ana"}, "message": {"¡Hola!"}}, nil)
+	if !strings.HasPrefix(res.Header.Get("Location"), "/es/guestbook?signed=1") {
+		t.Errorf("es sign: %s", res.Header.Get("Location"))
+	}
+}
+
+func TestAdminTranslations(t *testing.T) {
+	e := newEnv(t, "")
+	c := e.client()
+	e.do(c, "POST", "/admin/login", url.Values{"password": {testPassword}}, nil)
+
+	// Only English is required; an empty translation falls back to it.
+	res, _ := e.do(c, "POST", "/admin/routine/1", url.Values{"pos": {"1"}, "time": {"07:30"}, "what": {"Tea"}, "what_es": {""}, "what_ar": {"شاي"}}, nil)
+	if res.StatusCode != http.StatusSeeOther {
+		t.Fatalf("save: %d", res.StatusCode)
+	}
+	if _, p := e.do(c, "GET", "/ar/personal", nil, nil); !strings.Contains(p, "شاي") {
+		t.Error("arabic translation not shown")
+	}
+	if _, p := e.do(c, "GET", "/es/personal", nil, nil); !strings.Contains(p, "Tea") {
+		t.Error("missing spanish should fall back to english")
+	}
+	if _, list := e.do(c, "GET", "/admin/routine", nil, nil); !strings.Contains(list, "ES —") {
+		t.Error("list should flag the missing translation")
+	}
+
+	// Work dates are months.
+	res, _ = e.do(c, "POST", "/admin/work/1", url.Values{"pos": {"1"}, "company": {"PwC"}, "title": {"x"}, "from_date": {"Oct 2026"}}, nil)
+	if res.StatusCode != http.StatusUnprocessableEntity {
+		t.Errorf("non-month date accepted: %d", res.StatusCode)
+	}
+
+	// Site text is editable per language, keyed by name, and can't be deleted.
+	if _, page := e.do(c, "GET", "/admin/ui/work.heading", nil, nil); !strings.Contains(page, `name="value_ar"`) {
+		t.Fatal("site text edit page missing language inputs")
+	}
+	res, _ = e.do(c, "POST", "/admin/ui/work.heading", url.Values{"value": {"Jobs"}, "value_es": {"Trabajos"}, "value_ar": {""}}, nil)
+	if res.StatusCode != http.StatusSeeOther {
+		t.Fatalf("save ui text: %d", res.StatusCode)
+	}
+	if _, home := e.do(c, "GET", "/es", nil, nil); !strings.Contains(home, "Trabajos") {
+		t.Error("spanish ui text not shown")
+	}
+	if _, home := e.do(c, "GET", "/ar", nil, nil); !strings.Contains(home, "Jobs") {
+		t.Error("empty arabic ui text should fall back to english")
+	}
+	if res, _ := e.do(c, "POST", "/admin/ui/work.heading/delete", url.Values{"confirm": {"yes"}}, nil); res.StatusCode != 404 {
+		t.Errorf("site text delete: %d", res.StatusCode)
+	}
+
+	// Translated settings.
+	form := url.Values{}
+	rows, _ := e.db.RQ.ListSettings(context.Background())
+	for _, kv := range rows {
+		form.Set(kv.Key, kv.Value)
+	}
+	form.Set("city_es", "El Cairo")
+	form.Set("city_ar", "")
+	if res, _ := e.do(c, "POST", "/admin/settings", form, nil); !strings.Contains(res.Header.Get("Location"), "ok=") {
+		t.Fatalf("settings: %s", res.Header.Get("Location"))
+	}
+	if _, home := e.do(c, "GET", "/es", nil, nil); !strings.Contains(home, "En El Cairo") {
+		t.Error("spanish city not shown")
+	}
+	if _, home := e.do(c, "GET", "/ar", nil, nil); !strings.Contains(home, "في Cairo") {
+		t.Error("empty arabic city should fall back to english")
+	}
+}
+
+func TestRemovedAndMissingRoutes(t *testing.T) {
+	e := newEnv(t, "")
+	c := e.client()
+	for _, p := range []string{"/posts", "/posts/anything", "/does-not-exist"} {
+		res, body := e.do(c, "GET", p, nil, nil)
+		if res.StatusCode != 404 {
+			t.Errorf("%s: want 404, got %d", p, res.StatusCode)
+		}
+		if !strings.Contains(body, "wandered off") {
+			t.Errorf("%s: want the 404 page", p)
+		}
+	}
+	if res, _ := e.do(c, "GET", "/personal/", nil, nil); res.StatusCode != 301 {
+		t.Errorf("trailing slash: want 301, got %d", res.StatusCode)
+	}
+}
+
+func TestStaticAssets(t *testing.T) {
+	e := newEnv(t, "")
+	css := e.srv.assets.Manifest["main.css"]
+	if css == "" {
+		t.Skip("assets not built; run go generate ./...")
+	}
+	res, body := e.do(e.client(), "GET", css, nil, map[string]string{"Accept-Encoding": "gzip"})
+	if res.StatusCode != 200 || res.Header.Get("Content-Encoding") != "gzip" || len(body) == 0 {
+		t.Fatalf("css: %d %q", res.StatusCode, res.Header.Get("Content-Encoding"))
+	}
+	if !strings.Contains(res.Header.Get("Cache-Control"), "immutable") {
+		t.Error("hashed assets should be immutable")
+	}
+	if res, _ := e.do(e.client(), "GET", "/quotes.json", nil, nil); res.StatusCode != 404 {
+		t.Error("quotes.json should no longer ship")
+	}
+}
+
+func TestGuestbookSign(t *testing.T) {
+	e := newEnv(t, "")
+	c := e.client()
+
+	sign := func(name, msg, honeypot string) string {
+		res, _ := e.do(c, "POST", "/guestbook", url.Values{"name": {name}, "message": {msg}, "website": {honeypot}}, nil)
+		if res.StatusCode != http.StatusSeeOther {
+			t.Fatalf("sign: status %d", res.StatusCode)
+		}
+		return res.Header.Get("Location")
+	}
+
+	if loc := sign("Ada", "Hello <b>there</b>!", ""); !strings.Contains(loc, "signed=1#note-") {
+		t.Fatalf("valid sign redirected to %q", loc)
+	}
+	_, page := e.do(c, "GET", "/guestbook", nil, nil)
+	if !strings.Contains(page, "Hello &lt;b&gt;there&lt;/b&gt;!") {
+		t.Error("new note missing or not escaped")
+	}
+
+	sign("Bot", "buy stuff", "http://spam")
+	if _, page := e.do(c, "GET", "/guestbook", nil, nil); strings.Contains(page, "buy stuff") {
+		t.Error("honeypot entry was saved")
+	}
+
+	if loc := sign("x", strings.Repeat("a", 281), ""); !strings.Contains(loc, "error=") {
+		t.Error("over-long message accepted")
+	}
+	if loc := sign("x", "see http://a and http://b", ""); !strings.Contains(loc, "error=") {
+		t.Error("multi-link message accepted")
+	}
+	if loc := sign("", "hi", ""); !strings.Contains(loc, "error=") {
+		t.Error("empty name accepted")
+	}
+
+	// 1 already signed from this IP; 2 more allowed, then blocked.
+	sign("A", "two", "")
+	sign("A", "three", "")
+	if loc := sign("A", "four", ""); !strings.Contains(loc, "error=") {
+		t.Error("rate limit not enforced")
+	}
+}
+
+func TestCrossSitePostRejected(t *testing.T) {
+	e := newEnv(t, "")
+	res, _ := e.do(e.client(), "POST", "/guestbook", url.Values{"name": {"x"}, "message": {"y"}},
+		map[string]string{"Origin": "https://evil.example", "Sec-Fetch-Site": "cross-site"})
+	if res.StatusCode != http.StatusForbidden {
+		t.Fatalf("want 403, got %d", res.StatusCode)
+	}
+}
+
+func TestHearts(t *testing.T) {
+	e := newEnv(t, "")
+	alice, bob := e.client(), e.client()
+	json := map[string]string{"Accept": "application/json"}
+
+	_, b := e.do(alice, "POST", "/guestbook/1/heart", nil, json)
+	if !strings.Contains(b, `"count":1`) || !strings.Contains(b, `"mine":true`) {
+		t.Fatalf("first heart: %s", b)
+	}
+	_, b = e.do(bob, "POST", "/guestbook/1/heart", nil, json)
+	if !strings.Contains(b, `"count":2`) {
+		t.Fatalf("second voter: %s", b)
+	}
+	_, b = e.do(alice, "POST", "/guestbook/1/heart", nil, json) // toggle off
+	if !strings.Contains(b, `"count":1`) || !strings.Contains(b, `"mine":false`) {
+		t.Fatalf("un-heart: %s", b)
+	}
+	_, b = e.do(bob, "GET", "/guestbook/hearts", nil, nil)
+	if !strings.Contains(b, `"mine":[1]`) || !strings.Contains(b, `"1":1`) {
+		t.Fatalf("state: %s", b)
+	}
+	if res, _ := e.do(alice, "POST", "/guestbook/999/heart", nil, json); res.StatusCode != 404 {
+		t.Errorf("missing note: want 404, got %d", res.StatusCode)
+	}
+
+	// The admin's heart is the owner badge, not a vote.
+	admin := e.client()
+	e.do(admin, "POST", "/admin/login", url.Values{"password": {testPassword}}, nil)
+	_, b = e.do(admin, "POST", "/guestbook/1/heart", nil, json)
+	if !strings.Contains(b, `"owner":true`) || !strings.Contains(b, `"count":1`) {
+		t.Fatalf("owner heart: %s", b)
+	}
+}
+
+func TestAdmin(t *testing.T) {
+	e := newEnv(t, "")
+	c := e.client()
+
+	if res, _ := e.do(c, "GET", "/admin/projects", nil, nil); res.Header.Get("Location") != "/admin/login" {
+		t.Fatal("unauthenticated admin should redirect to login")
+	}
+	if res, _ := e.do(c, "POST", "/admin/now/1", url.Values{"pos": {"1"}, "text": {"hacked"}}, nil); res.Header.Get("Location") != "/admin/login" {
+		t.Fatal("unauthenticated write should be refused")
+	}
+
+	res, _ := e.do(c, "POST", "/admin/login", url.Values{"password": {"wrong"}}, nil)
+	if !strings.Contains(res.Header.Get("Location"), "err=") {
+		t.Fatal("wrong password accepted")
+	}
+	res, _ = e.do(c, "POST", "/admin/login", url.Values{"password": {testPassword}}, nil)
+	if res.Header.Get("Location") != "/admin" {
+		t.Fatalf("login failed: %v", res.Header.Get("Location"))
+	}
+	if res, _ := e.do(c, "GET", "/admin", nil, nil); res.StatusCode != 200 {
+		t.Fatalf("dashboard: %d", res.StatusCode)
+	}
+
+	// An edit shows up on the cached public page immediately.
+	res, _ = e.do(c, "POST", "/admin/now/2", url.Values{"pos": {"2"}, "text": {"Porting the site to Go."}}, nil)
+	if res.StatusCode != http.StatusSeeOther {
+		t.Fatalf("save: %d", res.StatusCode)
+	}
+	if _, home := e.do(c, "GET", "/", nil, nil); !strings.Contains(home, "Porting the site to Go.") {
+		t.Error("edit not reflected on the home page")
+	}
+
+	// Invalid input re-renders the form with what was typed.
+	res, body := e.do(c, "POST", "/admin/projects/new", url.Values{"pos": {"1"}, "title": {"Keep me"}, "tone": {"red;}*{x"}}, nil)
+	if res.StatusCode != http.StatusUnprocessableEntity || !strings.Contains(body, `value="Keep me"`) {
+		t.Errorf("validation: %d", res.StatusCode)
+	}
+
+	// Hiding a guestbook note removes it from the page.
+	e.do(c, "POST", "/admin/guestbook/1", url.Values{
+		"name": {"Omar"}, "message": {"First!"}, "tone": {"#e8643c"}, "hearts": {"0"},
+		"hidden": {"1"}, "created_at": {"2026-12-18T00:00:00Z"},
+	}, nil)
+	if _, gb := e.do(c, "GET", "/guestbook", nil, nil); strings.Contains(gb, "note-1") {
+		t.Error("hidden note still shown")
+	}
+
+	// created_at must be a real date; date-only input is normalized to UTC.
+	gbEdit := func(createdAt string) *http.Response {
+		res, _ := e.do(c, "POST", "/admin/guestbook/1", url.Values{
+			"name": {"Omar"}, "message": {"First!"}, "tone": {"#e8643c"}, "hearts": {"0"},
+			"created_at": {createdAt},
+		}, nil)
+		return res
+	}
+	if res := gbEdit("yesterday"); res.StatusCode != http.StatusUnprocessableEntity {
+		t.Errorf("bad created_at: %d", res.StatusCode)
+	}
+	if res := gbEdit("2026-12-01"); res.StatusCode != http.StatusSeeOther {
+		t.Errorf("date-only created_at: %d", res.StatusCode)
+	}
+	var createdAt string
+	if err := e.srv.db.R.QueryRow("SELECT created_at FROM guestbook WHERE id = 1").Scan(&createdAt); err != nil || createdAt != "2026-12-01T00:00:00Z" {
+		t.Errorf("created_at stored as %q (%v)", createdAt, err)
+	}
+
+	// Settings validate the time zone by name, not position.
+	settings := url.Values{}
+	for _, f := range admin.SettingKeys {
+		settings.Set(f.Col, "x")
+	}
+	settings.Set("resume_url", "")
+	settings.Set("now_updated", "2026-12")
+	settings.Set("time_zone", "Mars/Olympus")
+	if res, _ := e.do(c, "POST", "/admin/settings", settings, nil); !strings.Contains(res.Header.Get("Location"), "err=") {
+		t.Errorf("bad time zone accepted: %s", res.Header.Get("Location"))
+	}
+
+	// Delete needs the confirm step.
+	countNow := func() (n int) {
+		e.srv.db.R.QueryRow("SELECT count(*) FROM now_lines").Scan(&n)
+		return n
+	}
+	before := countNow()
+	e.do(c, "POST", "/admin/now/1/delete", nil, nil)
+	if countNow() != before {
+		t.Error("delete without confirm removed the row")
+	}
+	e.do(c, "POST", "/admin/now/1/delete", url.Values{"confirm": {"yes"}}, nil)
+	if countNow() != before-1 {
+		t.Error("confirmed delete did not remove the row")
+	}
+
+	if res, _ := e.do(c, "GET", "/admin/nope", nil, nil); res.StatusCode != 404 {
+		t.Errorf("unknown resource: %d", res.StatusCode)
+	}
+}
+
+func TestPersonalMedia(t *testing.T) {
+	e := newEnv(t, "")
+	c := e.client()
+
+	// Fresh seed: no photos or favourites yet, so placeholders show, and the
+	// leather card no longer links to Instagram.
+	_, p := e.do(c, "GET", "/personal", nil, nil)
+	for _, want := range []string{"photo soon", "Still picking these", `role="tablist"`, `id="shelf-movie"`, `id="shelf-book"`, "links.omareloui.com/voyager?s=portfolio"} {
+		if !strings.Contains(p, want) {
+			t.Errorf("fresh /personal missing %q", want)
+		}
+	}
+	if !strings.Contains(p, `class="gallery"`) {
+		t.Error("/personal has no gallery for its photos")
+	}
+	if strings.Contains(p, "odin-ig") {
+		t.Error("leather card still links to Instagram")
+	}
+
+	if res, _ := e.do(c, "POST", "/admin/login", url.Values{"password": {testPassword}}, nil); res.Header.Get("Location") != "/admin" {
+		t.Fatal("login failed")
+	}
+	res, _ := e.do(c, "POST", "/admin/hobbies/1", url.Values{
+		"pos": {"1"}, "title": {"Leatherwork"}, "tone": {"#b07a4a"},
+		"images": {"/images/hobbies/leather/01.webp\n\n/images/hobbies/leather/02.webp"},
+	}, nil)
+	if res.StatusCode != http.StatusSeeOther {
+		t.Fatalf("save hobby: %d", res.StatusCode)
+	}
+	res, _ = e.do(c, "POST", "/admin/shelf/new", url.Values{
+		"pos": {"1"}, "kind": {"book"}, "title": {"Dune"}, "title_ar": {"كثيب"}, "creator": {"Frank Herbert"}, "year": {"1965"},
+	}, nil)
+	if res.StatusCode != http.StatusSeeOther {
+		t.Fatalf("save favourite: %d", res.StatusCode)
+	}
+	if res, _ := e.do(c, "POST", "/admin/shelf/new", url.Values{"pos": {"1"}, "kind": {"podcast"}, "title": {"x"}}, nil); res.StatusCode != http.StatusUnprocessableEntity {
+		t.Errorf("bad shelf kind accepted: %d", res.StatusCode)
+	}
+
+	_, p = e.do(c, "GET", "/personal", nil, nil)
+	for _, want := range []string{
+		`data-images-srcs="/images/hobbies/leather/01.webp,/images/hobbies/leather/02.webp"`,
+		"Dune", "Frank Herbert · 1965",
+	} {
+		if !strings.Contains(p, want) {
+			t.Errorf("/personal missing %q", want)
+		}
+	}
+	if _, p := e.do(c, "GET", "/ar/personal", nil, nil); !strings.Contains(p, "كثيب") {
+		t.Error("arabic favourite title not shown")
+	}
+}
+
+func TestPersonalDisabled(t *testing.T) {
+	e := newEnv(t, "")
+	c := e.client()
+	if res, _ := e.do(c, "POST", "/admin/login", url.Values{"password": {testPassword}}, nil); res.Header.Get("Location") != "/admin" {
+		t.Fatal("login failed")
+	}
+
+	// Post the settings form as-is, with the checkbox on or off.
+	setDisabled := func(on bool) {
+		t.Helper()
+		form := url.Values{}
+		rows, err := e.db.RQ.ListSettings(context.Background())
+		if err != nil {
+			t.Fatal(err)
+		}
+		for _, kv := range rows {
+			form.Set(kv.Key, kv.Value)
+		}
+		form.Del("personal_disabled")
+		if on {
+			form.Set("personal_disabled", "1")
+		}
+		res, _ := e.do(c, "POST", "/admin/settings", form, nil)
+		if loc := res.Header.Get("Location"); !strings.Contains(loc, "ok=") {
+			t.Fatalf("save settings: %d %s", res.StatusCode, loc)
+		}
+	}
+
+	setDisabled(true)
+	for _, p := range []string{"/personal", "/personal/"} {
+		res, body := e.do(c, "GET", p, nil, nil)
+		if res.StatusCode != 404 || !strings.Contains(body, "wandered off") {
+			t.Errorf("%s: want 404 page, got %d", p, res.StatusCode)
+		}
+	}
+	if _, home := e.do(c, "GET", "/", nil, nil); strings.Contains(home, `href="/personal"`) {
+		t.Error("home still links to /personal")
+	}
+	if _, sm := e.do(c, "GET", "/sitemap.xml", nil, nil); strings.Contains(sm, "/personal") {
+		t.Error("sitemap still lists /personal")
+	}
+	if res, _ := e.do(c, "GET", "/es/personal", nil, nil); res.StatusCode != 404 {
+		t.Errorf("/es/personal: want 404, got %d", res.StatusCode)
+	}
+	if _, home := e.do(c, "GET", "/ar", nil, nil); strings.Contains(home, `href="/ar/personal"`) {
+		t.Error("/ar still links to /ar/personal")
+	}
+
+	setDisabled(false)
+	if res, _ := e.do(c, "GET", "/personal", nil, nil); res.StatusCode != 200 {
+		t.Errorf("re-enabled /personal: %d", res.StatusCode)
+	}
+	if _, home := e.do(c, "GET", "/", nil, nil); !strings.Contains(home, `href="/personal"`) {
+		t.Error("home lost its /personal link after re-enabling")
+	}
+	if _, sm := e.do(c, "GET", "/sitemap.xml", nil, nil); !strings.Contains(sm, "/personal") {
+		t.Error("sitemap lost /personal after re-enabling")
+	}
+}
+
+func TestLangDisabled(t *testing.T) {
+	e := newEnv(t, "")
+	c := e.client()
+	if res, _ := e.do(c, "POST", "/admin/login", url.Values{"password": {testPassword}}, nil); res.Header.Get("Location") != "/admin" {
+		t.Fatal("login failed")
+	}
+
+	// Post the settings form as-is, turning the given languages off.
+	setOff := func(langs ...i18n.Lang) {
+		t.Helper()
+		form := url.Values{}
+		rows, err := e.db.RQ.ListSettings(context.Background())
+		if err != nil {
+			t.Fatal(err)
+		}
+		for _, kv := range rows {
+			form.Set(kv.Key, kv.Value)
+		}
+		for _, l := range i18n.Translated {
+			form.Del(content.LangDisabledKey(l))
+		}
+		for _, l := range langs {
+			form.Set(content.LangDisabledKey(l), "1")
+		}
+		res, _ := e.do(c, "POST", "/admin/settings", form, nil)
+		if loc := res.Header.Get("Location"); !strings.Contains(loc, "ok=") {
+			t.Fatalf("save settings: %d %s", res.StatusCode, loc)
+		}
+	}
+
+	setOff(i18n.ES)
+	for path, want := range map[string]string{
+		"/es":                 "/",
+		"/es/":                "/",
+		"/es/guestbook":       "/guestbook",
+		"/es/guestbook?err=x": "/guestbook?err=x",
+		"/es/nope":            "/nope",
+	} {
+		res, _ := e.do(c, "GET", path, nil, nil)
+		if res.StatusCode != http.StatusFound || res.Header.Get("Location") != want {
+			t.Errorf("%s: want 302 → %s, got %d → %s", path, want, res.StatusCode, res.Header.Get("Location"))
+		}
+	}
+	_, home := e.do(c, "GET", "/", nil, nil)
+	if strings.Contains(home, `href="/es`) || strings.Contains(home, `hreflang="es"`) || strings.Contains(home, "es_ES") {
+		t.Error("home still points at Spanish")
+	}
+	if !strings.Contains(home, `href="/ar"`) {
+		t.Error("home lost the Arabic link")
+	}
+	if res, _ := e.do(c, "GET", "/ar/guestbook", nil, nil); res.StatusCode != 200 {
+		t.Errorf("/ar/guestbook: %d", res.StatusCode)
+	}
+	if _, sm := e.do(c, "GET", "/sitemap.xml", nil, nil); strings.Contains(sm, "/es") || !strings.Contains(sm, "/ar") {
+		t.Error("sitemap languages wrong with Spanish off")
+	}
+
+	setOff(i18n.ES, i18n.AR)
+	_, home = e.do(c, "GET", "/", nil, nil)
+	if strings.Contains(home, "nav__langs") || strings.Contains(home, "hreflang") {
+		t.Error("English-only site still renders the switcher or hreflang")
+	}
+	if res, _ := e.do(c, "GET", "/ar/personal", nil, nil); res.Header.Get("Location") != "/personal" {
+		t.Errorf("/ar/personal: want redirect to /personal, got %d", res.StatusCode)
+	}
+
+	setOff()
+	if res, _ := e.do(c, "GET", "/es", nil, nil); res.StatusCode != 200 {
+		t.Errorf("re-enabled /es: %d", res.StatusCode)
+	}
+	if _, home := e.do(c, "GET", "/", nil, nil); !strings.Contains(home, `hreflang="es"`) {
+		t.Error("home lost Spanish after re-enabling")
+	}
+}
+
+func TestResume(t *testing.T) {
+	pdf := "%PDF-1.7 fake resume " + strings.Repeat("x", 2048)
+	var served atomic.Value
+	served.Store(pdf)
+	upstream := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		w.Write([]byte(served.Load().(string)))
+	}))
+	defer upstream.Close()
+
+	e := newEnv(t, upstream.URL)
+	// New() already kicked off a background fetch; wait for it (and the
+	// page rebuild it triggers) to land.
+	deadline := time.Now().Add(30 * time.Second)
+	for !strings.Contains(e.srv.resume.label(e.srv.store.Get(i18n.EN)), "KB") && time.Now().Before(deadline) {
+		e.srv.resume.refresh(context.Background())
+		time.Sleep(20 * time.Millisecond)
+	}
+	for time.Now().Before(deadline) {
+		if _, home := e.do(e.client(), "GET", "/", nil, nil); strings.Contains(home, "KB") {
+			break
+		}
+		time.Sleep(20 * time.Millisecond)
+	}
+
+	for _, p := range []string{"/resume", "/cv"} {
+		res, body := e.do(e.client(), "GET", p, nil, nil)
+		if res.StatusCode != 200 || body != pdf {
+			t.Fatalf("%s: %d", p, res.StatusCode)
+		}
+		if res.Header.Get("Content-Type") != "application/pdf" || !strings.HasPrefix(res.Header.Get("Content-Disposition"), "attachment") {
+			t.Errorf("%s: headers %v", p, res.Header)
+		}
+	}
+	if _, home := e.do(e.client(), "GET", "/", nil, nil); !strings.Contains(home, "Download PDF · 2 KB") {
+		t.Error("home should show the resume size")
+	}
+
+	// The admin button refetches right away, ignoring the hourly TTL.
+	v2 := "%PDF-1.7 edited resume " + strings.Repeat("y", 4096)
+	served.Store(v2)
+	anon := e.client()
+	if res, _ := e.do(anon, "POST", "/admin/settings/resume", url.Values{}, nil); res.Header.Get("Location") != "/admin/login" {
+		t.Error("refetch should require login")
+	}
+	admin := e.client()
+	e.do(admin, "POST", "/admin/login", url.Values{"password": {testPassword}}, nil)
+	if _, page := e.do(admin, "GET", "/admin/settings", nil, nil); !strings.Contains(page, "Refetch resume now") {
+		t.Error("settings should show the refetch button")
+	}
+	res, _ := e.do(admin, "POST", "/admin/settings/resume", url.Values{}, nil)
+	if loc := res.Header.Get("Location"); !strings.Contains(loc, "ok=") {
+		t.Fatalf("refetch redirect: %q", loc)
+	}
+	if _, body := e.do(e.client(), "GET", "/resume", nil, nil); body != v2 {
+		t.Error("/resume should serve the refetched PDF")
+	}
+	if _, home := e.do(e.client(), "GET", "/", nil, nil); !strings.Contains(home, "Download PDF · 4 KB") {
+		t.Error("home should show the new resume size")
+	}
+}
+
+// upload posts a multipart form with one file field.
+func (e *env) upload(c *http.Client, path string, fields map[string]string, file []byte) *http.Response {
+	e.t.Helper()
+	var buf bytes.Buffer
+	mw := multipart.NewWriter(&buf)
+	for k, v := range fields {
+		mw.WriteField(k, v)
+	}
+	if file != nil {
+		fw, _ := mw.CreateFormFile("file", "upload.db")
+		fw.Write(file)
+	}
+	mw.Close()
+	req, _ := http.NewRequest("POST", e.ts.URL+path, &buf)
+	req.Header.Set("Content-Type", mw.FormDataContentType())
+	req.Header.Set("Origin", e.ts.URL)
+	res, err := c.Do(req)
+	if err != nil {
+		e.t.Fatal(err)
+	}
+	io.Copy(io.Discard, res.Body)
+	res.Body.Close()
+	return res
+}
+
+func TestAdminBackup(t *testing.T) {
+	e := newEnv(t, "")
+	c := e.client()
+
+	if res, _ := e.do(c, "GET", "/admin/backup/download", nil, nil); res.Header.Get("Location") != "/admin/login" {
+		t.Fatal("unauthenticated download should redirect to login")
+	}
+	if res := e.upload(c, "/admin/backup/import", map[string]string{"confirm": "yes"}, []byte("x")); res.Header.Get("Location") != "/admin/login" {
+		t.Fatal("unauthenticated import should redirect to login")
+	}
+	e.do(c, "POST", "/admin/login", url.Values{"password": {testPassword}}, nil)
+
+	res, dump := e.do(c, "GET", "/admin/backup/download", nil, nil)
+	if res.StatusCode != 200 || !strings.HasPrefix(dump, "SQLite format 3\x00") {
+		t.Fatalf("download: status %d, header %q", res.StatusCode, dump[:min(16, len(dump))])
+	}
+	if !strings.Contains(res.Header.Get("Content-Disposition"), "attachment") {
+		t.Error("download should be an attachment")
+	}
+
+	const marker = "Changed after the backup."
+	e.do(c, "POST", "/admin/now/1", url.Values{"pos": {"1"}, "text": {marker}}, nil)
+	if _, home := e.do(c, "GET", "/", nil, nil); !strings.Contains(home, marker) {
+		t.Fatal("edit should show on the home page")
+	}
+
+	for name, tc := range map[string]struct {
+		fields map[string]string
+		file   []byte
+	}{
+		"garbage":     {map[string]string{"confirm": "yes"}, []byte("definitely not a database")},
+		"unconfirmed": {nil, []byte(dump)},
+		"no file":     {map[string]string{"confirm": "yes"}, nil},
+	} {
+		if res := e.upload(c, "/admin/backup/import", tc.fields, tc.file); !strings.Contains(res.Header.Get("Location"), "err=") {
+			t.Errorf("%s import should fail, got %q", name, res.Header.Get("Location"))
+		}
+	}
+	if _, home := e.do(c, "GET", "/", nil, nil); !strings.Contains(home, marker) {
+		t.Fatal("rejected imports must not touch the data")
+	}
+
+	res = e.upload(c, "/admin/backup/import", map[string]string{"confirm": "yes"}, []byte(dump))
+	if loc := res.Header.Get("Location"); !strings.Contains(loc, "ok=") {
+		t.Fatalf("import should succeed, got %q", loc)
+	}
+	if _, home := e.do(c, "GET", "/", nil, nil); strings.Contains(home, marker) {
+		t.Error("import should restore the backed-up content")
+	}
+	var text string
+	if err := e.db.R.QueryRow("SELECT text FROM now_lines WHERE id = 1").Scan(&text); err != nil || text == marker {
+		t.Errorf("reader pool should see restored data, got %q (%v)", text, err)
+	}
+	if saved, _ := filepath.Glob(e.db.Path + ".pre-import-*.db"); len(saved) != 1 {
+		t.Errorf("want one pre-import copy, got %v", saved)
+	}
+
+	// The app keeps writing to the restored database.
+	if res, _ := e.do(c, "POST", "/admin/now/1", url.Values{"pos": {"1"}, "text": {"After import."}}, nil); !strings.Contains(res.Header.Get("Location"), "ok=") {
+		t.Errorf("write after import failed: %q", res.Header.Get("Location"))
+	}
+}

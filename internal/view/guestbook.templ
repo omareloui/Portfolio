@@ -1,0 +1,112 @@
+package view
+
+import (
+	"strconv"
+
+	"github.com/omareloui/portfolio/internal/content"
+)
+
+const (
+	MaxNameLen    = 40
+	MaxMessageLen = 280
+)
+
+templ Guestbook(p Page, s *content.Snapshot) {
+	@Layout(p, s) {
+		<div class="bento">
+			@card(CardProps{Span: 12, Label: s.T("label.guestbook"), Class: "gb-hero", Tag: "section", Attrs: map[string]any{"aria-labelledby": "gb-title"}}) {
+				@contours("gb-hero__contours", 42, 16)
+				<h1 id="gb-title" class="gb-hero__title">{ s.T("gb.heading") }<span class="accent">.</span></h1>
+				<p class="gb-hero__lead">{ s.T("gb.lead") }</p>
+				<form class="gb-form" method="post" action="/guestbook" id="sign">
+					<input type="hidden" name="lang" value={ string(p.Lang) }/>
+					<div class="field">
+						<label for="gb-name">{ s.T("gb.name") }</label>
+						<input id="gb-name" name="name" type="text" required maxlength={ strconv.Itoa(MaxNameLen) } autocomplete="nickname" placeholder={ s.T("gb.name_ph") }/>
+					</div>
+					<div class="field field--msg">
+						<label for="gb-message">{ s.T("gb.message") }</label>
+						<textarea id="gb-message" name="message" required maxlength={ strconv.Itoa(MaxMessageLen) } rows="3" placeholder={ s.T("gb.message_ph") }></textarea>
+					</div>
+					<div class="hp" aria-hidden="true">
+						<label for="gb-website">{ s.T("gb.honeypot") }</label>
+						<input id="gb-website" name="website" type="text" tabindex="-1" autocomplete="off"/>
+					</div>
+					<p class="gb-form__flash" data-flash data-signed={ s.T("gb.signed") } role="status"></p>
+					<div class="gb-form__foot">
+						<button class="btn btn--primary" type="submit">{ s.T("gb.submit") }</button>
+						<span class="field__hint" data-chars-left={ s.T("gb.chars_left") }></span>
+					</div>
+				</form>
+			}
+			if len(s.Notes) == 0 {
+				<p class="notes__empty">{ s.T("gb.empty") }</p>
+			} else {
+				<ul class="notes" aria-label={ s.Tf("gb.entries_aria", "n", strconv.Itoa(len(s.Notes))) }>
+					for i, n := range s.Notes {
+						@note(s, i, n)
+					}
+				</ul>
+			}
+		</div>
+		<script>
+			// Show the result of a no-JS-style POST/redirect (?signed=1 / ?error=...)
+			(() => {
+				const q = new URLSearchParams(location.search);
+				const el = document.querySelector("[data-flash]");
+				if (!el) return;
+				if (q.has("signed")) el.textContent = el.dataset.signed;
+				else if (q.get("error")) { el.dataset.kind = "error"; el.textContent = q.get("error"); }
+				if (q.has("signed") || q.has("error")) history.replaceState(null, "", location.pathname + location.hash);
+			})();
+		</script>
+	}
+}
+
+templ note(s *content.Snapshot, i int, n content.Note) {
+	<li
+		class="note"
+		id={ "note-" + strconv.FormatInt(n.ID, 10) }
+		data-id={ strconv.FormatInt(n.ID, 10) }
+		style={ "--tone:" + n.Tone + ";--tilt:" + tilt(i) + "deg;--reveal-delay:" + strconv.Itoa(i%3) }
+		data-reveal
+	>
+		<p class="note__msg" dir="auto">“{ n.Message }”</p>
+		<p class="note__meta">
+			<span class="note__name">— <bdi>{ n.Name }</bdi></span>
+			<time dir="ltr" datetime={ n.Date }>{ n.Date }</time>
+		</p>
+		<div class="note__foot">
+			<form class="heart-form" method="post" action={ templ.SafeURL("/guestbook/" + strconv.FormatInt(n.ID, 10) + "/heart") }>
+				<input type="hidden" name="lang" value={ string(s.Lang) }/>
+				<button
+					class="heart-btn"
+					type="submit"
+					aria-pressed="false"
+					aria-label={ s.Tf("gb.like", "n", strconv.FormatInt(n.Hearts, 10)) }
+					data-like={ s.T("gb.like") }
+					data-unlike={ s.T("gb.unlike") }
+				>
+					@heartIcon()
+					<span class="heart-btn__count">{ strconv.FormatInt(n.Hearts, 10) }</span>
+				</button>
+			</form>
+			<span class="note__owner" hidden?={ !n.OwnerHearted } title={ s.T("gb.owner_title") }>
+				@heartIcon()
+				{ s.T("gb.owner_name") }
+			</span>
+		</div>
+	</li>
+}
+
+// A chunky 7×6 pixel heart:
+//
+//	.XX.XX.
+//	XXXXXXX
+//	XXXXXXX
+//	.XXXXX.
+//	..XXX..
+//	...X...
+templ heartIcon() {
+	<svg viewBox="-0.5 -0.5 8 7" aria-hidden="true"><path d="M1 0H3V1H4V0H6V1H7V3H6V4H5V5H4V6H3V5H2V4H1V3H0V1H1Z"></path></svg>
+}

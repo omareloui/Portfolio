@@ -1,0 +1,35 @@
+package view
+
+import "github.com/omareloui/portfolio/internal/content"
+
+type Quote struct{ Text, Author string }
+
+templ NotFound(p Page, s *content.Snapshot, q Quote) {
+	@Layout(p, s) {
+		<div class="container not-found">
+			<div class="not-found__hero">
+				<div class="not-found__content">
+					@dotText("404", "not-found__dots")
+					<p class="not-found__label"><span class="accent">404</span> — { s.T("nf.label") }</p>
+					<h1>
+						@inline(p.Lang, s.T("nf.heading"), inlineOpts{})
+					</h1>
+					<p>{ s.T("nf.body") }</p>
+					<a class="btn btn--primary" href={ templ.SafeURL(p.Href("/")) }>{ s.T("nf.home") }</a>
+				</div>
+				<figure class="not-found__gif">
+					<img src="/images/pulp-fiction-confused.gif" alt={ s.T("nf.gif_alt") }/>
+				</figure>
+			</div>
+			if q.Text != "" {
+				<figure class="quote">
+					<p class="not-found__label">{ s.T("nf.quote") }</p>
+					<blockquote lang="en" dir="ltr">{ q.Text }</blockquote>
+					if q.Author != "" {
+						<figcaption lang="en" dir="ltr">— { q.Author }</figcaption>
+					}
+				</figure>
+			}
+		</div>
+	}
+}

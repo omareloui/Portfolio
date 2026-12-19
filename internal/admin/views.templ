@@ -1,0 +1,351 @@
+package admin
+
+import (
+	"strconv"
+
+	"github.com/omareloui/portfolio/internal/i18n"
+)
+
+type Chrome struct {
+	Title string
+	CSS   string
+}
+
+templ shell(c Chrome) {
+	<!DOCTYPE html>
+	<html lang="en">
+		<head>
+			<meta charset="utf-8"/>
+			<meta name="viewport" content="width=device-width, initial-scale=1"/>
+			<meta name="robots" content="noindex, nofollow"/>
+			<title>{ c.Title }</title>
+			<link rel="icon" href="/icons/favicon.svg" type="image/svg+xml"/>
+			<link rel="stylesheet" href={ c.CSS }/>
+		</head>
+		<body>
+			{ children... }
+		</body>
+	</html>
+}
+
+templ flashMsg(msg, kind string) {
+	if msg != "" {
+		<p class="admin__flash" data-kind={ kind } role="status">{ msg }</p>
+	}
+}
+
+templ adminFrame(c Chrome, heading, current, msg, kind string) {
+	@shell(c) {
+		<div class="admin">
+			<div class="admin__head">
+				<h1><a href="/admin" style="text-decoration:none">/admin</a> <span class="muted">{ heading }</span></h1>
+				<div class="admin__nav">
+					<a href="/" target="_blank" rel="noopener">View site ↗</a>
+					<form class="inline-form" method="post" action="/admin/logout">
+						<button class="btn btn--sm" type="submit">Log out</button>
+					</form>
+				</div>
+			</div>
+			<nav class="admin__nav" aria-label="Admin sections">
+				<a href="/admin/settings" aria-current={ cur(current, "settings") }>Settings</a>
+				for _, r := range Resources {
+					<a href={ templ.SafeURL("/admin/" + r.Slug) } aria-current={ cur(current, r.Slug) }>{ r.Title }</a>
+				}
+			</nav>
+			@flashMsg(msg, kind)
+			{ children... }
+		</div>
+	}
+}
+
+func cur(current, slug string) string {
+	if current == slug {
+		return "page"
+	}
+	return ""
+}
+
+templ LoginPage(c Chrome, msg, kind string) {
+	@shell(c) {
+		<form class="admin-login" method="post" action="/admin/login">
+			<h1>/admin</h1>
+			@flashMsg(msg, kind)
+			<div class="field">
+				<label for="pw">Password</label>
+				<input id="pw" name="password" type="password" required autocomplete="current-password" autofocus/>
+			</div>
+			<div>
+				<button class="btn btn--primary" type="submit">Log in</button>
+			</div>
+		</form>
+	}
+}
+
+templ Dashboard(c Chrome, counts map[string]int64, msg, kind string) {
+	@adminFrame(c, "", "", msg, kind) {
+		<div class="admin-scroll">
+			<table class="admin-table">
+				<thead><tr><th>Section</th><th>Rows</th><th></th></tr></thead>
+				<tbody>
+					<tr>
+						<td>Settings</td>
+						<td>—</td>
+						<td><a class="btn btn--sm" href="/admin/settings">Edit</a></td>
+					</tr>
+					for _, r := range Resources {
+						<tr>
+							<td>{ r.Title }</td>
+							<td>{ strconv.FormatInt(counts[r.Slug], 10) }</td>
+							<td><a class="btn btn--sm" href={ templ.SafeURL("/admin/" + r.Slug) }>Open</a></td>
+						</tr>
+					}
+				</tbody>
+			</table>
+		</div>
+		<div class="admin-form">
+			<div class="field">
+				<label>Database</label>
+				<span class="field__hint">A full copy of the SQLite database: content, settings, guestbook and hearts.</span>
+			</div>
+			<div class="admin-form__foot">
+				<a class="btn" href="/admin/backup/download" download>Download .db</a>
+			</div>
+		</div>
+		<form class="admin-form" method="post" action="/admin/backup/import" enctype="multipart/form-data">
+			<div class="field">
+				<label for="f-import">Import database</label>
+				<input id="f-import" name="file" type="file" accept=".db,.sqlite,.sqlite3,application/vnd.sqlite3" required/>
+				<span class="field__hint">Replaces everything with the uploaded file. The current database is saved next to it first.</span>
+			</div>
+			<div class="field field--check">
+				<input id="f-import-confirm" name="confirm" type="checkbox" value="yes" required/>
+				<label for="f-import-confirm">Replace all current data</label>
+			</div>
+			<div class="admin-form__foot">
+				<button class="btn btn--primary" type="submit">Import</button>
+			</div>
+		</form>
+	}
+}
+
+templ List(c Chrome, res *Resource, rows []Row, msg, kind string) {
+	@adminFrame(c, res.Title, res.Slug, msg, kind) {
+		if !res.NoCreate {
+			<div>
+				<a class="btn btn--primary" href={ templ.SafeURL("/admin/" + res.Slug + "/new") }>+ New</a>
+			</div>
+		}
+		<div class="admin-scroll">
+			<table class="admin-table">
+				<thead>
+					<tr>
+						for _, col := range res.List {
+							<th>{ colLabel(res, col) }</th>
+						}
+						if res.hasI18n() {
+							<th>Translations</th>
+						}
+						<th></th>
+					</tr>
+				</thead>
+				<tbody>
+					for _, row := range rows {
+						<tr>
+							for _, col := range res.List {
+								<td>{ preview(row.Vals[col]) }</td>
+							}
+							if res.hasI18n() {
+								<td>
+									@translationStatus(res.missing(row))
+								</td>
+							}
+							<td class="admin-table__actions">
+								<a class="btn btn--sm" href={ templ.SafeURL("/admin/" + res.Slug + "/" + row.ID) }>Edit</a>
+								if !res.NoDelete {
+									@deleteButton(res, row.ID)
+								}
+							</td>
+						</tr>
+					}
+				</tbody>
+			</table>
+		</div>
+		if len(rows) == 0 {
+			<p class="muted">Nothing here yet.</p>
+		}
+	}
+}
+
+// deleteButton is a two-step delete without JS: the first click opens the
+// <details>, the second submits. The handler also requires confirm=yes.
+templ deleteButton(res *Resource, id string) {
+	<details class="confirm-delete">
+		<summary class="btn btn--sm btn--danger">Delete</summary>
+		<form class="inline-form" method="post" action={ templ.SafeURL("/admin/" + res.Slug + "/" + id + "/delete") }>
+			<input type="hidden" name="confirm" value="yes"/>
+			<span class="muted">Sure?</span>
+			<button class="btn btn--sm btn--danger" type="submit">Yes, delete</button>
+		</form>
+	</details>
+}
+
+// translationStatus marks each translation as complete (✓) or missing (—).
+templ translationStatus(missing []i18n.Lang) {
+	<span class="admin-langs">
+		for _, l := range i18n.Translated {
+			if slicesContains(missing, l) {
+				<span class="admin-lang admin-lang--missing" title={ l.Name() + ": missing" }>{ l.Short() } —</span>
+			} else {
+				<span class="admin-lang" title={ l.Name() + ": done" }>{ l.Short() } ✓</span>
+			}
+		}
+	</span>
+}
+
+func slicesContains(ls []i18n.Lang, l i18n.Lang) bool {
+	for _, x := range ls {
+		if x == l {
+			return true
+		}
+	}
+	return false
+}
+
+func colLabel(res *Resource, col string) string {
+	if col == "pos" {
+		return "Order"
+	}
+	if col == "created_at" {
+		return "Created"
+	}
+	if col == "key" && res.PK == "key" {
+		return "Key"
+	}
+	if f := res.field(col); f != nil {
+		return f.Label
+	}
+	return col
+}
+
+func preview(s string) string {
+	r := []rune(s)
+	if len(r) > 90 {
+		return string(r[:90]) + "…"
+	}
+	return s
+}
+
+templ Edit(c Chrome, res *Resource, row Row, msg, kind string) {
+	@adminFrame(c, res.Title, res.Slug, msg, kind) {
+		<form class="admin-form" method="post">
+			if res.Describe != nil && row.ID != "" {
+				<div class="field">
+					<label>{ row.ID }</label>
+					<span class="field__hint">{ res.Describe(row.ID) }</span>
+				</div>
+			}
+			if res.Ordered {
+				<div class="field">
+					<label for="f-pos">Order</label>
+					<input id="f-pos" name="pos" type="number" required value={ row.Vals["pos"] }/>
+					<span class="field__hint">Lower comes first.</span>
+				</div>
+			}
+			for _, f := range res.Fields {
+				@field(f, row.Vals)
+			}
+			<div class="admin-form__foot">
+				<button class="btn btn--primary" type="submit">Save</button>
+				<a class="btn" href={ templ.SafeURL("/admin/" + res.Slug) }>Cancel</a>
+			</div>
+		</form>
+		if row.ID != "" && !res.NoDelete {
+			@deleteButton(res, row.ID)
+		}
+	}
+}
+
+templ Settings(c Chrome, vals map[string]string, resume, msg, kind string) {
+	@adminFrame(c, "Settings", "settings", msg, kind) {
+		if resume != "" {
+			<form class="admin-form" method="post" action="/admin/settings/resume">
+				<div class="field">
+					<label>Resume cache</label>
+					<span class="field__hint">{ resume } Refetches hourly on its own.</span>
+				</div>
+				<div class="admin-form__foot">
+					<button class="btn" type="submit">Refetch resume now</button>
+				</div>
+			</form>
+		}
+		<form class="admin-form" method="post">
+			for _, f := range SettingKeys {
+				@field(f, vals)
+			}
+			<div class="admin-form__foot">
+				<button class="btn btn--primary" type="submit">Save</button>
+			</div>
+		</form>
+	}
+}
+
+// field renders one form field. Translatable fields get one input per
+// language; only English is required.
+templ field(f Field, vals map[string]string) {
+	if f.Kind == Bool {
+		<div class="field field--check">
+			<input id={ "f-" + f.Col } name={ f.Col } type="checkbox" value="1" checked?={ vals[f.Col] == "1" }/>
+			<label for={ "f-" + f.Col }>{ f.Label }</label>
+		</div>
+		if f.Hint != "" {
+			<span class="field__hint">{ f.Hint }</span>
+		}
+	} else if f.I18n {
+		<fieldset class="field field--i18n">
+			<legend>{ f.Label }</legend>
+			for _, l := range i18n.All {
+				<div class="field__lang">
+					<label class="field__lang-tag" for={ "f-" + l.Col(f.Col) } title={ l.Name() }>{ l.Short() }</label>
+					@input(f, l.Col(f.Col), vals[l.Col(f.Col)], l != i18n.EN || f.Opt, l)
+				</div>
+			}
+			<span class="field__hint">
+				if f.Hint != "" {
+					{ f.Hint }{ " " }
+				}
+				Empty translations fall back to English.
+			</span>
+		</fieldset>
+	} else {
+		<div class="field">
+			<label for={ "f-" + f.Col }>{ f.Label }</label>
+			@input(f, f.Col, vals[f.Col], f.Opt, i18n.EN)
+			if f.Hint != "" {
+				<span class="field__hint">{ f.Hint }</span>
+			}
+		</div>
+	}
+}
+
+templ input(f Field, name, v string, opt bool, l i18n.Lang) {
+	switch f.Kind {
+		case Textarea:
+			<textarea id={ "f-" + name } name={ name } rows="4" required?={ !opt } lang={ l.HTMLLang() } dir={ l.Dir() }>{ v }</textarea>
+		case Lines:
+			<textarea id={ "f-" + name } name={ name } rows="8" required?={ !opt } lang={ l.HTMLLang() } dir={ l.Dir() }>{ v }</textarea>
+		case Int:
+			<input id={ "f-" + name } name={ name } type="number" required value={ v }/>
+		case Color:
+			<input id={ "f-" + name } name={ name } type="text" required pattern="#[0-9a-fA-F]{3,8}" value={ v }/>
+		case Month:
+			<input id={ "f-" + name } name={ name } type="month" required?={ !opt } pattern="[0-9]{4}-[0-9]{2}" placeholder="YYYY-MM" value={ v }/>
+		case Select:
+			<select id={ "f-" + name } name={ name }>
+				for _, o := range f.Options {
+					<option value={ o } selected?={ o == v }>{ o }</option>
+				}
+			</select>
+		default:
+			<input id={ "f-" + name } name={ name } type="text" required?={ !opt } lang={ l.HTMLLang() } dir={ l.Dir() } value={ v }/>
+	}
+}

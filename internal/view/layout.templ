@@ -1,0 +1,242 @@
+package view
+
+import (
+	"strconv"
+
+	"github.com/omareloui/portfolio/internal/content"
+)
+
+const gTagID = "G-MD040L0DB2"
+
+templ Layout(p Page, s *content.Snapshot) {
+	<!DOCTYPE html>
+	<html lang={ p.Lang.HTMLLang() } dir={ p.Lang.Dir() } class="no-js">
+		<head>
+			@head(p, s)
+		</head>
+		<body>
+			<a class="skip-link btn btn--primary" href="#content">{ s.T("nav.skip") }</a>
+			<div class="backdrop" aria-hidden="true">
+				<div class="backdrop__grid"></div>
+				for _, sp := range sparkles {
+					<span
+						if sp.twinkle {
+							class="sparkle sparkle--twinkle"
+						} else {
+							class="sparkle"
+						}
+						style={ sp.style }
+					></span>
+				}
+			</div>
+			<canvas id="grain" aria-hidden="true"></canvas>
+			if p.Gallery {
+				@gallery(s)
+			}
+			@header(p, s)
+			<main id="content">
+				{ children... }
+			</main>
+			@footer(p, s)
+			if p.ScrollTop {
+				<button class="scroll-top btn" type="button" aria-label={ s.T("nav.scroll_top") } data-hidden="true">
+					<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5" stroke-linecap="square">
+						<path d="M12 19V5M5 12l7-7 7 7"></path>
+					</svg>
+				</button>
+			}
+		</body>
+	</html>
+}
+
+templ head(p Page, s *content.Snapshot) {
+	<meta charset="utf-8"/>
+	<meta name="viewport" content="width=device-width, initial-scale=1"/>
+	<title>{ p.title(s) }</title>
+	<meta name="description" content={ p.description(s) }/>
+	if p.NoIndex {
+		<meta name="robots" content="noindex, nofollow"/>
+	} else {
+		<link rel="canonical" href={ p.URL() }/>
+		for _, a := range p.Alternates(s.Settings.Langs) {
+			<link rel="alternate" hreflang={ a.HrefLang } href={ a.URL }/>
+		}
+	}
+	<meta name="theme-color" content="#0e0d0b"/>
+	<link rel="preload" href="/fonts/departure-mono.woff2" as="font" type="font/woff2" crossorigin/>
+	<link rel="stylesheet" href={ p.CSS }/>
+	<script type="module" src={ p.JS }></script>
+	<link rel="preconnect" href="https://fonts.googleapis.com"/>
+	<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin/>
+	if p.Lang.RTL() {
+		<link href="https://fonts.googleapis.com/css2?family=IBM+Plex+Sans+Arabic:wght@400;500;600&family=IBM+Plex+Sans:ital,wght@0,400;0,500;0,600;1,400&display=swap" rel="stylesheet"/>
+	} else {
+		<link href="https://fonts.googleapis.com/css2?family=IBM+Plex+Sans:ital,wght@0,400;0,500;0,600;1,400&display=swap" rel="stylesheet"/>
+	}
+	<!-- Apply the saved accent before first paint -->
+	<script>
+		document.documentElement.classList.remove("no-js");
+		try {
+			let a = localStorage.getItem("accent");
+			if (a === "red") localStorage.setItem("accent", (a = "brick"));
+			if (a && a !== "ember") document.documentElement.dataset.accent = a;
+		} catch {}
+	</script>
+	<link rel="sitemap" href="/sitemap.xml"/>
+	<link rel="icon" href="/icons/favicon.svg" type="image/svg+xml"/>
+	<link rel="icon" href="/pwd/icons/logo_x32.png" type="image/png" sizes="32x32"/>
+	<link rel="manifest" href="/site.webmanifest"/>
+	<link rel="apple-touch-icon" href="/pwd/icons/logo_x180.png"/>
+	if !p.NoIndex {
+		@seo(p, s)
+		@gtag()
+	}
+}
+
+templ seo(p Page, s *content.Snapshot) {
+	<meta property="og:title" content={ p.title(s) }/>
+	<meta property="og:type" content="website"/>
+	<meta property="og:url" content={ p.URL() }/>
+	<meta property="og:locale" content={ p.Lang.Locale() }/>
+	for _, l := range s.Settings.Langs {
+		if l != p.Lang {
+			<meta property="og:locale:alternate" content={ l.Locale() }/>
+		}
+	}
+	<meta property="og:image" content={ siteURL + "/images/heading.png" }/>
+	<meta property="og:image:alt" content={ s.T("site.og_image_alt") }/>
+	<meta property="og:image:type" content="image/png"/>
+	<meta property="og:image:width" content="1200"/>
+	<meta property="og:image:height" content="630"/>
+	<meta property="og:site_name" content={ s.T("site.og_site_name") }/>
+	<meta property="og:description" content={ p.description(s) }/>
+	<meta name="twitter:card" content="summary_large_image"/>
+	<meta name="twitter:creator" content="@omareloui"/>
+	<meta name="twitter:title" content={ p.title(s) }/>
+	<meta name="twitter:description" content={ p.description(s) }/>
+	<meta name="twitter:image" content={ siteURL + "/images/heading.png" }/>
+	<meta name="twitter:image:alt" content={ s.T("site.og_image_alt") }/>
+	@templ.JSONScript("", personLD(s)).WithType("application/ld+json")
+}
+
+// gtag loads async straight from Google (no Partytown, no extra bundle).
+templ gtag() {
+	<script async src={ "https://www.googletagmanager.com/gtag/js?id=" + gTagID }></script>
+	<script>
+		window.dataLayer = window.dataLayer || [];
+		function gtag() { dataLayer.push(arguments); }
+		gtag("js", new Date());
+		gtag("config", "G-MD040L0DB2");
+	</script>
+}
+
+templ header(p Page, s *content.Snapshot) {
+	<header class="site-header">
+		<nav class="nav" aria-label={ s.T("nav.aria") }>
+			<a class="nav__brand" href={ templ.SafeURL(p.Href("/")) } aria-label={ s.T("nav.home_aria") }>
+				<span class="nav__logo">
+					@logo()
+				</span>
+				<span class="nav__name" data-scramble dir="ltr">omareloui</span>
+			</a>
+			if s.Settings.PersonalDisabled {
+				<span aria-hidden="true"></span>
+			} else {
+				<div class="nav__modes" role="list">
+					@modeLink(p, "/", s.T("nav.pro"), s.T("nav.pro_short"))
+					@modeLink(p, "/personal", s.T("nav.personal"), s.T("nav.personal_short"))
+				</div>
+			}
+			<div class="nav__end">
+				<a href={ templ.SafeURL(p.Href("/guestbook")) } class="nav__link" aria-current={ ariaCurrent(p.Path, "/guestbook") }>
+					<span data-scramble>{ s.T("nav.guestbook") }</span>
+				</a>
+				<a href="/resume" target="_blank" rel="noopener" class="nav__link nav__resume">
+					<span data-scramble>{ s.T("nav.resume") }</span> ↗
+				</a>
+				if len(s.Settings.Langs) > 1 {
+					@langSwitch(p, s)
+				}
+			</div>
+		</nav>
+	</header>
+}
+
+templ modeLink(p Page, href, long, short string) {
+	<a role="listitem" href={ templ.SafeURL(p.Href(href)) } aria-current={ ariaCurrent(p.Path, href) }>
+		<span class="nav__long">{ long }</span>
+		<span class="nav__short" aria-hidden="true">{ short }</span>
+	</a>
+}
+
+// langSwitch links to the same page in every served language.
+templ langSwitch(p Page, s *content.Snapshot) {
+	<ul class="nav__langs" aria-label={ s.T("nav.lang_aria") }>
+		for _, l := range s.Settings.Langs {
+			<li>
+				<a
+					href={ templ.SafeURL(l.Href(p.Path)) }
+					hreflang={ l.HTMLLang() }
+					lang={ l.HTMLLang() }
+					title={ l.Name() }
+					aria-label={ l.Name() }
+					aria-current={ ariaCurrentLang(p.Lang, l) }
+				>{ l.Short() }</a>
+			</li>
+		}
+	</ul>
+}
+
+templ footer(p Page, s *content.Snapshot) {
+	<footer class="site-footer">
+		<div class="site-footer__inner">
+			<p>© { strconv.Itoa(p.Year) } { s.T("site.name") }</p>
+			<nav class="site-footer__links" aria-label={ s.T("footer.aria") }>
+				<a href={ templ.SafeURL(p.Href("/guestbook")) }>{ s.T("nav.guestbook") }</a>
+				<a href={ templ.SafeURL(content.LinksURL("portfolio-gh")) } target="_blank" rel="noopener">{ s.T("footer.source") } ↗</a>
+			</nav>
+		</div>
+	</footer>
+}
+
+// logo is the pixel "oe" mark; cells come from tools/logo (logo_cells.go).
+// One <rect> per cell so the hover flicker in effects.ts can toggle them.
+templ logo() {
+	<svg viewBox={ "0 0 " + strconv.Itoa(logoW) + " " + strconv.Itoa(logoH) } class="logo" shape-rendering="crispEdges" aria-hidden="true">
+		for _, c := range logoCells {
+			<rect
+				x={ strconv.Itoa(c.X) }
+				y={ strconv.Itoa(c.Y) }
+				width="1"
+				height="1"
+				if c.Accent {
+					class="logo__px logo__px--accent"
+				} else {
+					class="logo__px"
+				}
+			></rect>
+		}
+	</svg>
+}
+
+templ gallery(s *content.Snapshot) {
+	<div class="gallery" data-is-open="false" data-img-alt={ s.T("gallery.img_alt") }>
+		<div class="container">
+			<div class="gallery__image"></div>
+			<div class="buttons">
+				<button class="buttons__prev" tabindex="-1" type="button" aria-label={ s.T("gallery.prev") }>
+					<svg fill="none" stroke="currentColor" stroke-linecap="round" stroke-linejoin="round" stroke-width="2" viewBox="0 0 24 24" height="24" width="24"><polyline points="15 18 9 12 15 6"></polyline></svg>
+				</button>
+				<button class="buttons__next" tabindex="-1" type="button" aria-label={ s.T("gallery.next") }>
+					<svg fill="none" stroke="currentColor" stroke-linecap="round" stroke-linejoin="round" stroke-width="2" viewBox="0 0 24 24" height="24" width="24" style="rotate: 180deg"><polyline points="15 18 9 12 15 6"></polyline></svg>
+				</button>
+				<button class="buttons__close" tabindex="-1" type="button" aria-label={ s.T("gallery.close") }>
+					<svg viewBox="0 0 20 19.84" stroke="currentColor"><path d="M10.17,10l3.89-3.89a.37.37,0,1,0-.53-.53L9.64,9.43,5.75,5.54a.37.37,0,1,0-.53.53L9.11,10,5.22,13.85a.37.37,0,0,0,0,.53.34.34,0,0,0,.26.11.36.36,0,0,0,.27-.11l3.89-3.89,3.89,3.89a.34.34,0,0,0,.26.11.35.35,0,0,0,.27-.11.37.37,0,0,0,0-.53Z"></path></svg>
+				</button>
+			</div>
+			<div class="gallery__state">
+				<span class="current"></span>/<span class="total"></span>
+			</div>
+		</div>
+	</div>
+}

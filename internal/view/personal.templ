@@ -1,0 +1,253 @@
+package view
+
+import (
+	"strconv"
+
+	"github.com/omareloui/portfolio/internal/content"
+)
+
+// nixosLogo is the NixOS snowflake.
+const nixosLogo = `            ___   __
+     /¯\    \  \ /  ;
+     \  \    \  v  /
+  /¯¯¯   ¯¯¯¯\\   /  /\
+ ’————————————·\  \ /  ;
+      /¯¯;      \ //  /_
+_____/  /        ‘/     \
+\      /,        /  /¯¯¯¯
+ ¯¯/  // \      /__/
+  .  / \  \·————————————.
+   \/  /   \\_____   ___/
+      /  ,  \     \  \
+      \_/ \__\     \_/`
+
+var neofetchColors = []string{"#e8643c", "#c08a55", "#2fb3a8", "#e0bd6e", "#e85050", "#5b8def", "#c26bd9", "#ece6da"}
+
+templ Personal(p Page, s *content.Snapshot) {
+	@Layout(p, s) {
+		<div class="bento bento--personal">
+			@card(CardProps{Span: 12, Label: s.T("label.personal"), Class: "p-hero", Tag: "section", Attrs: map[string]any{"aria-labelledby": "p-title"}}) {
+				@contours("p-hero__contours", 21, 22)
+				<p class="p-hero__kicker">{ s.T("personal.kicker") }</p>
+				<h1 id="p-title" class="p-hero__title">
+					@inline(p.Lang, s.T("personal.heading"), inlineOpts{Accent: "p-hero__name"})
+				</h1>
+				if len(s.Greetings) > 0 {
+					<p class="p-hero__greet" aria-hidden="true">
+						<span class="p-hero__word" data-greetings={ s.GreetingsJSON }>{ s.Greetings[0] }</span><span class="p-hero__cursor">_</span>
+					</p>
+				}
+				<p class="p-hero__lead">{ s.T("personal.lead") }</p>
+			}
+			for i, h := range s.Hobbies {
+				@card(CardProps{Span: 3, SpanMd: 6, Tone: h.Tone, Label: pad2(i + 1), Class: "hobby", Reveal: i}) {
+					<h2 class="hobby__title" style={ "--tone:" + h.Tone }>
+						<span data-scramble>{ h.Title }</span>
+					</h2>
+					<p class="hobby__body">{ h.Body }</p>
+					@shots(s, h.Images, s.Tf("hobby.shots", "title", h.Title, "n", strconv.Itoa(len(h.Images))), 1, "hobby__shots")
+					if h.Link != nil {
+						<a class="hobby__link" href={ h.Link.Href } target="_blank" rel="noopener">{ h.Link.Label } ↗</a>
+					}
+				}
+			}
+			if len(s.Greetings) > 0 {
+				@marquee(twice(s.Greetings), 40, true)
+			}
+			@card(CardProps{Span: 6, Label: s.T("label.setup"), Class: "setup", Tone: "#5b8def"}) {
+				<div class="neofetch" dir="ltr">
+					<pre class="neofetch__logo" aria-hidden="true">{ nixosLogo }</pre>
+					<dl class="neofetch__info">
+						<div class="neofetch__head">omar<span class="accent">{ "@" }</span>workbench</div>
+						for _, kv := range s.Setup {
+							<div>
+								<dt>{ kv.Key }</dt>
+								<dd>{ kv.Value }</dd>
+							</div>
+						}
+						<div class="neofetch__colors" aria-hidden="true">
+							for _, c := range neofetchColors {
+								<span style={ "background:" + c }></span>
+							}
+						</div>
+					</dl>
+				</div>
+			}
+			@card(CardProps{Span: 6, Label: s.T("label.languages"), Tone: "#2fb3a8"}) {
+				<ul class="langs">
+					for _, l := range s.Languages {
+						<li>
+							<div class="langs__row">
+								<span class="langs__name">{ l.Name }</span>
+								<span class="langs__level">{ l.Level }</span>
+							</div>
+							<div class="langs__bar" role="img" aria-label={ l.Name + ": " + l.Level }>
+								for i := range 20 {
+									if i < l.Filled {
+										<span class="on"></span>
+									} else {
+										<span></span>
+									}
+								}
+							</div>
+						</li>
+					}
+				</ul>
+			}
+			@card(CardProps{Span: 12, Label: s.T("label.tinker"), Class: "tinker", Tone: "#e0bd6e"}) {
+				<div class="tinker__text">
+					<h2 class="section-title">
+						@inline(p.Lang, s.T("tinker.title"), inlineOpts{})
+					</h2>
+					<p class="tinker__body">{ s.T("tinker.body") }</p>
+					<a class="tinker__link" href={ templ.SafeURL(content.LinksURL("voyager")) } target="_blank" rel="noopener">{ s.T("tinker.link") } ↗</a>
+				</div>
+				@shots(s, s.Settings.TinkerImages, s.Tf("tinker.shots", "n", strconv.Itoa(len(s.Settings.TinkerImages))), 1, "tinker__shots")
+				@keymap(s)
+			}
+			@card(CardProps{Span: 5, Label: s.T("label.routine")}) {
+				<ol class="routine">
+					for _, r := range s.Routine {
+						<li>
+							<time dir="ltr">{ r.Time }</time>
+							<span>{ r.What }</span>
+						</li>
+					}
+				</ol>
+			}
+			@card(CardProps{Span: 7, Label: s.T("label.plans")}) {
+				<h2 class="section-title">{ s.T("plans.heading") }</h2>
+				<ul class="plans">
+					for _, pl := range s.Plans {
+						<li class={ "plan plan--" + pl.Status }>
+							<span class="plan__status">{ s.T("plan." + pl.Status) }</span>
+							<span class="plan__what">{ pl.What }</span>
+						</li>
+					}
+				</ul>
+			}
+			@card(CardProps{Span: 12, Label: s.T("label.shelf"), Class: "shelf", Tag: "section"}) {
+				@shelf(s)
+			}
+			for i, c := range s.Counters {
+				@card(CardProps{Span: 3, SpanMd: 6, Class: "counter", Reveal: i}) {
+					<p
+						class="counter__value"
+						data-count={ strconv.FormatInt(c.Value, 10) }
+						if c.Raw {
+							data-count-from={ strconv.FormatInt(c.Value-30, 10) }
+						}
+						data-suffix={ c.Suffix }
+					>
+						{ strconv.FormatInt(c.Value, 10) }{ c.Suffix }
+					</p>
+					<p class="counter__label">{ c.Label }</p>
+				}
+			}
+			@card(CardProps{Span: 8, SpanMd: 12, Href: p.Href("/guestbook"), Tone: "#e85050", Class: "guestbook-link", Label: s.T("label.guestbook_p")}) {
+				<p class="out__title">{ s.T("personal.gb_title") }</p>
+				<p class="out__body">{ s.T("personal.gb_body") }</p>
+			}
+			@card(CardProps{Span: 4, SpanMd: 12, Label: s.T("label.paint")}) {
+				<p class="out__body picker-note">{ s.T("picker.note") }</p>
+				@accentPicker(s)
+			}
+		</div>
+	}
+}
+
+templ shelf(s *content.Snapshot) {
+	<h2 class="section-title">{ s.T("shelf.heading") }</h2>
+	<div class="shelf__tabs" role="tablist" aria-label={ s.T("shelf.aria") }>
+		for i, sh := range s.Shelves {
+			<button
+				type="button"
+				role="tab"
+				class="shelf__tab"
+				id={ "shelf-tab-" + sh.Kind }
+				aria-controls={ "shelf-" + sh.Kind }
+				aria-selected={ strconv.FormatBool(i == 0) }
+				tabindex={ tabIndex(i == 0) }
+			>
+				{ s.T("shelf." + sh.Kind) }
+				<span class="shelf__n" dir="ltr">{ pad2(len(sh.Items)) }</span>
+			</button>
+		}
+	</div>
+	for i, sh := range s.Shelves {
+		<div
+			role="tabpanel"
+			id={ "shelf-" + sh.Kind }
+			aria-labelledby={ "shelf-tab-" + sh.Kind }
+			if i == 0 {
+				class="shelf__panel is-active"
+			} else {
+				class="shelf__panel"
+			}
+		>
+			<h3 class="shelf__kind mono-label">{ s.T("shelf." + sh.Kind) }</h3>
+			if len(sh.Items) == 0 {
+				<div class="shelf__empty">
+					@photoSoon(s)
+					<p>{ s.T("shelf.empty") }</p>
+				</div>
+			} else {
+				<ul class="shelf__list">
+					for _, it := range sh.Items {
+						<li class="shelf__item">
+							if it.Cover != "" {
+								<img class="shelf__cover px" src={ it.Cover } alt="" loading="lazy" decoding="async"/>
+							} else {
+								<span class="shelf__cover shelf__cover--none px" aria-hidden="true">{ initial(it.Title) }</span>
+							}
+							<div>
+								<p class="shelf__title">{ it.Title }</p>
+								if it.Creator != "" || it.Year != "" {
+									<p class="shelf__meta">{ joinNonEmpty(" · ", it.Creator, it.Year) }</p>
+								}
+								if it.Note != "" {
+									<p class="shelf__note">{ it.Note }</p>
+								}
+							</div>
+						</li>
+					}
+				</ul>
+			}
+		</div>
+	}
+}
+
+// keymap previews the Voyager layout: letters only, blank function keys.
+templ keymap(s *content.Snapshot) {
+	<figure class="keymap" dir="ltr">
+		<div class="keymap__board" role="img" aria-label={ s.T("keymap.aria") }>
+			@keymapHalf(keymapLeft, "left")
+			@keymapHalf(keymapRight, "right")
+		</div>
+		<figcaption class="keymap__legend">
+			<span class="keymap__name">{ s.T("keymap.name") }</span>
+			<span><span class="key key--hrm" aria-hidden="true">a</span>{ s.T("keymap.hrm") }</span>
+			<span><span class="key key--magic" aria-hidden="true">★</span>{ s.T("keymap.magic") }</span>
+			<span><span class="key key--repeat" aria-hidden="true">↻</span>{ s.T("keymap.repeat") }</span>
+		</figcaption>
+	</figure>
+}
+
+templ keymapHalf(rows [][]keycap, side string) {
+	<div class={ "keymap__half keymap__half--" + side }>
+		for i, row := range rows {
+			for _, k := range row {
+				<span
+					if k.Kind == "" {
+						class="key"
+					} else {
+						class={ "key key--" + k.Kind }
+					}
+					if i == len(rows)-1 {
+						data-thumb
+					}
+				>{ k.Label }</span>
+			}
+		}
+	</div>
+}

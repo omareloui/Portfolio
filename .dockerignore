@@ -1,0 +1,11 @@
+.git
+.claude
+node_modules
+dist
+tmp
+bin
+internal/assets/dist
+*.db
+*.db-shm
+*.db-wal
+.env

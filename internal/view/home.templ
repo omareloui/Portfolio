@@ -1,0 +1,227 @@
+package view
+
+import (
+	"strconv"
+	"strings"
+
+	"github.com/omareloui/portfolio/internal/content"
+)
+
+// HomeExtra holds per-render data that doesn't live in the DB.
+type HomeExtra struct {
+	ResumeLabel string // e.g. "Download PDF · 87 KB"
+}
+
+templ Home(p Page, s *content.Snapshot, x HomeExtra) {
+	@Layout(p, s) {
+		<div class="bento">
+			@card(CardProps{Span: 8, SpanMd: 7, Rows: 2, Label: s.T("label.hello"), Class: "hero", Tag: "section", Attrs: map[string]any{"aria-labelledby": "hero-title"}}) {
+				@contours("hero__contours", 11, 18)
+				<h1 id="hero-title" class="hero__title">
+					<span data-scramble>{ s.T("site.name") }</span>
+				</h1>
+				<p class="hero__tag">
+					@inline(p.Lang, s.T("home.tag"), inlineOpts{})
+				</p>
+				<p class="hero__bio" data-stream>
+					@inline(p.Lang, s.T("home.bio"), inlineOpts{DropHref: personalDrop(s)})
+				</p>
+				<div class="hero__actions">
+					<a class="btn btn--primary" href="#contact">{ s.T("home.cta") }</a>
+					@socials(s.Socials)
+				</div>
+			}
+			@card(CardProps{Span: 4, SpanMd: 5, Rows: 2, Class: "photo", Label: s.T("label.me")}) {
+				<figure>
+					<img src="/images/me.webp" alt={ s.T("home.photo_alt") } loading="eager" fetchpriority="high" width="400" height="500"/>
+					<figcaption><span class="accent">●</span> { s.Settings.City }, { s.Settings.Country }</figcaption>
+				</figure>
+			}
+			@card(CardProps{Span: 4, SpanMd: 6, Label: s.T("label.now"), Class: "now", Reveal: 1}) {
+				<p class="now__date">{ s.Tf("now.updated", "date", s.Settings.NowUpdated) }</p>
+				<ul>
+					for _, l := range s.Now {
+						<li>
+							{ l.Text }
+							if l.Link != nil {
+								{ " " }
+								<a href={ l.Link.Href } target="_blank" rel="noopener">{ l.Link.Label }</a>
+							}
+						</li>
+					}
+				</ul>
+			}
+			@card(CardProps{Span: 4, SpanMd: 6, Label: s.T("label.time"), Reveal: 2}) {
+				@clock(s)
+			}
+			@card(CardProps{Span: 4, SpanMd: 12, Label: s.T("label.resume"), Class: "resume", Reveal: 3}) {
+				<p class="resume__big">{ s.T("resume.big") } <span class="muted">{ s.T("resume.muted") }</span></p>
+				<a href="/resume" class="btn btn--primary resume-link" download>
+					<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5" aria-hidden="true">
+						<path d="M12 3v12m0 0-4-4m4 4 4-4M5 21h14"></path>
+					</svg>
+					<span>{ x.ResumeLabel }</span>
+				</a>
+			}
+			@marquee(s.MarqueeItems, 60, false)
+			@card(CardProps{Span: 12, Label: s.T("label.experience"), ID: "workexpr", Tag: "section", Attrs: map[string]any{"aria-label": s.T("work.aria")}}) {
+				<h2 class="section-title">{ s.T("work.heading") }</h2>
+				<ol class="roles">
+					for i, w := range s.Work {
+						@role(s, i, w)
+					}
+				</ol>
+			}
+			<h2 class="bento__heading" id="projects" data-reveal>
+				<span class="accent">/</span>{ s.T("label.projects") } <span class="bento__count">{ pad2(len(s.Projects)) }</span>
+			</h2>
+			for i, pr := range s.Projects {
+				@project(s, i, pr)
+			}
+			@card(CardProps{Span: 7, SpanMd: 12, Label: s.T("label.stack"), ID: "technologies", Tag: "section", Attrs: map[string]any{"aria-label": s.T("stack.aria")}}) {
+				<h2 class="section-title">{ s.T("stack.heading") }</h2>
+				<div class="stack">
+					for _, g := range s.TechGroups {
+						<div class="stack__group">
+							<h3>{ g.Title }</h3>
+							@pills(g.Items, "")
+						</div>
+					}
+				</div>
+			}
+			@card(CardProps{Span: 5, SpanMd: 12, Label: s.T("label.contact"), ID: "contact", Class: "contact", Tag: "section", Attrs: map[string]any{"aria-label": s.T("contact.aria")}}) {
+				@dotText(s.T("contact.dots"), "contact__dots")
+				<h2 class="contact__title">{ s.T("contact.title") }</h2>
+				<p class="contact__lead">{ s.T("contact.lead") }</p>
+				if s.Settings.ContactEmail != "" {
+					<div class="contact__row">
+						<a class="contact__email" dir="ltr" href={ "mailto:" + s.Settings.ContactEmail }>{ s.Settings.ContactEmail }</a>
+						<button class="btn btn--sm contact__copy" type="button" data-copy={ s.Settings.ContactEmail } data-label={ s.T("contact.copy") } data-copied={ s.T("contact.copied") } data-failed={ s.T("contact.failed") } aria-live="polite">{ s.T("contact.copy") }</button>
+					</div>
+				}
+				if s.Settings.Phone != "" {
+					<a class="contact__phone" dir="ltr" href={ "tel:" + s.Settings.Phone }>{ s.Settings.Phone }</a>
+				}
+				@socials(s.Socials)
+			}
+			if !s.Settings.PersonalDisabled {
+				@card(CardProps{Span: 5, SpanMd: 6, Href: p.Href("/personal"), Tone: "#c08a55", Class: "leather", Label: s.T("label.offclock")}) {
+					<p class="out__title">
+						@inline(p.Lang, s.T("offclock.title"), inlineOpts{})
+					</p>
+					<p class="out__body">{ s.T("offclock.body") }</p>
+				}
+			}
+			@card(guestbookCard(p, s)) {
+				<p class="out__title">{ s.T("gbcard.title") }</p>
+				<p class="out__body">{ s.T("gbcard.body") }</p>
+			}
+			@card(CardProps{Span: 3, SpanMd: 12, Label: s.T("label.paint")}) {
+				<p class="out__body picker-note">{ s.T("picker.note") }</p>
+				@accentPicker(s)
+			}
+		</div>
+	}
+}
+
+templ pills(items []string, label string) {
+	<ul
+		class="pills"
+		if label != "" {
+			aria-label={ label }
+		}
+	>
+		for _, t := range items {
+			<li class="pill">{ t }</li>
+		}
+	</ul>
+}
+
+templ role(s *content.Snapshot, i int, w content.Work) {
+	<li class="role">
+		<details open?={ i < 2 }>
+			<summary>
+				<span class="role__dates">
+					{ w.From } —
+					if w.To != "" {
+						{ w.To }
+					} else {
+						{ s.T("work.present") }
+					}
+				</span>
+				<span class="role__company">
+					if w.To == "" {
+						<span class="role__now" title={ s.T("work.current") }></span>
+					}
+					{ w.Company }
+				</span>
+				<span class="role__title">{ w.Title }</span>
+				<span class="role__toggle" aria-hidden="true"></span>
+			</summary>
+			<div class="role__body">
+				if len(w.Bullets) > 0 {
+					<ul class="role__bullets">
+						for _, b := range w.Bullets {
+							<li>{ b }</li>
+						}
+					</ul>
+				} else {
+					<p class="role__fresh">{ s.T("work.fresh") }</p>
+				}
+				if len(w.Tech) > 0 {
+					@pills(w.Tech, s.T("work.tech_aria"))
+				}
+				if w.Link != "" {
+					<a class="role__link" href={ w.Link } target="_blank" rel="noopener"><bdi>{ w.LinkHost }</bdi> ↗</a>
+				}
+			</div>
+		</details>
+	</li>
+}
+
+templ project(s *content.Snapshot, i int, p content.Project) {
+	@card(CardProps{Span: 4, Tone: p.Tone, Class: "project", Tag: "article", Reveal: i % 3}) {
+		if len(p.Images) > 0 {
+			<button
+				type="button"
+				class="project__shot"
+				data-images-srcs={ strings.Join(p.Images, ",") }
+				aria-label={ s.Tf("project.shots", "title", p.Title, "n", strconv.Itoa(len(p.Images))) }
+			>
+				<img src={ p.Images[0] } alt="" loading="lazy" decoding="async"/>
+				if len(p.Images) > 1 {
+					<span class="project__count">1/{ strconv.Itoa(len(p.Images)) }</span>
+				}
+			</button>
+		}
+		<p class="project__subtitle">{ p.Subtitle }</p>
+		<h3 class="project__title">
+			<span data-scramble>{ p.Title }</span>
+		</h3>
+		<p class="project__desc">{ p.Description }</p>
+		@pills(firstN(p.Tech, 5), "")
+		<div class="project__links">
+			if p.Link != "" {
+				<a href={ p.Link } target="_blank" rel="noopener">{ s.T("project.live") } ↗</a>
+			}
+			if p.GitHub != "" {
+				<a href={ p.GitHub } target="_blank" rel="noopener">{ s.T("project.source") } ↗</a>
+			}
+		</div>
+	}
+}
+
+// personalDrop unlinks /personal in copy when that page is hidden.
+func personalDrop(s *content.Snapshot) string {
+	if s.Settings.PersonalDisabled {
+		return "/personal"
+	}
+	return ""
+}
+
+func firstN(s []string, n int) []string {
+	if len(s) > n {
+		return s[:n]
+	}
+	return s
+}

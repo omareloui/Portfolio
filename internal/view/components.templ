@@ -1,0 +1,202 @@
+package view
+
+import (
+	"strconv"
+	"strings"
+
+	"github.com/omareloui/portfolio/internal/content"
+)
+
+templ card(p CardProps) {
+	switch  {
+		case p.Href != "":
+			<a { templ.Attributes(p.attrs())... }>
+				@cardInner(p) {
+					{ children... }
+				}
+			</a>
+		case p.Tag == "section":
+			<section { templ.Attributes(p.attrs())... }>
+				@cardInner(p) {
+					{ children... }
+				}
+			</section>
+		case p.Tag == "article":
+			<article { templ.Attributes(p.attrs())... }>
+				@cardInner(p) {
+					{ children... }
+				}
+			</article>
+		default:
+			<div { templ.Attributes(p.attrs())... }>
+				@cardInner(p) {
+					{ children... }
+				}
+			</div>
+	}
+}
+
+templ cardInner(p CardProps) {
+	<div class="card__inner">
+		if p.Label != "" {
+			<span class="card__label">/{ p.Label }</span>
+		}
+		{ children... }
+		if p.Href != "" {
+			<span class="card__arrow" aria-hidden="true">
+				if p.External {
+					↗
+				} else {
+					→
+				}
+			</span>
+		}
+	</div>
+}
+
+templ contours(class string, seed uint32, rings int) {
+	<svg class={ "contours " + class } viewBox="0 0 400 400" aria-hidden="true" focusable="false" preserveAspectRatio="xMidYMid meet">
+		for _, d := range contourPaths(seed, rings) {
+			<path d={ d }></path>
+		}
+	</svg>
+}
+
+// Glowing dot-matrix rendering of `text` (web/ts/motion/dots.ts). Decorative:
+// the readable text must exist elsewhere on the page.
+templ dotText(text string, class string) {
+	<canvas class={ "dots " + class } data-dots={ text } aria-hidden="true"></canvas>
+}
+
+templ marquee(items []string, duration int, large bool) {
+	<div
+		if large {
+			class="marquee marquee--lg"
+		} else {
+			class="marquee marquee--sm"
+		}
+		style={ "--duration:" + strconv.Itoa(duration) + "s" }
+		data-reveal
+	>
+		<div class="marquee__track">
+			@marqueeList(items, false)
+			@marqueeList(items, true)
+		</div>
+	</div>
+}
+
+templ marqueeList(items []string, hidden bool) {
+	<ul
+		if hidden {
+			aria-hidden="true"
+		}
+	>
+		for _, it := range items {
+			<li>{ it }<span class="marquee__star" aria-hidden="true">✶</span></li>
+		}
+	</ul>
+}
+
+// Text that's been scribbled out by hand. Still readable underneath, and
+// announced as deleted text to assistive tech via <s>.
+templ scribble(text string) {
+	<s class="scribble">
+		{ text }
+		<svg viewBox="0 0 200 40" preserveAspectRatio="none" aria-hidden="true" focusable="false">
+			<path d="M4 24 C 30 14, 50 30, 78 18 S 130 28, 160 16 S 190 22, 196 18 M10 30 C 40 18, 70 34, 100 20 S 160 30, 192 12 M6 14 C 50 26, 90 8, 130 22 S 180 10, 194 26"></path>
+		</svg>
+	</s>
+}
+
+templ socials(items []content.Social) {
+	<ul class="socials">
+		for _, s := range items {
+			<li>
+				<a class="btn btn--sm" href={ s.Href } target="_blank" rel="noopener">
+					<span data-scramble>{ s.Label }</span>
+					<span aria-hidden="true">↗</span>
+				</a>
+			</li>
+		}
+	</ul>
+}
+
+type swatch struct{ id, color string }
+
+// Swatch names are site copy: accent.<id>.
+var swatches = []swatch{
+	{"ember", "#e8643c"},
+	{"leather", "#c08a55"},
+	{"nile", "#2fb3a8"},
+	{"sand", "#e0bd6e"},
+	{"brick", "#bf4d3c"},
+}
+
+templ accentPicker(s *content.Snapshot) {
+	<div class="picker" role="group" aria-label={ s.T("picker.aria") }>
+		for _, sw := range swatches {
+			<button type="button" class="picker__option" data-accent-pick={ sw.id } aria-pressed="false" style={ "--c:" + sw.color }>
+				<span class="picker__swatch" aria-hidden="true"></span>
+				<span class="picker__name">{ s.T("accent." + sw.id) }</span>
+			</button>
+		}
+	</div>
+}
+
+templ clock(s *content.Snapshot) {
+	<div
+		class="clock"
+		data-tz={ s.Settings.TimeZone }
+		data-same={ s.T("clock.same") }
+		data-ahead={ s.T("clock.ahead") }
+		data-behind={ s.T("clock.behind") }
+		data-hours={ s.T("clock.hours") }
+	>
+		<div class="clock__row">
+			<p class="clock__where"><span class="clock__dot" aria-hidden="true"></span> { s.Tf("clock.in", "city", s.Settings.City) }</p>
+			<p class="clock__time" dir="ltr" data-clock="home">--:--</p>
+			<div class="clock__bar" dir="ltr" aria-hidden="true" data-bar="home"><span></span></div>
+		</div>
+		<p class="clock__diff" data-clock="diff">&nbsp;</p>
+		<div class="clock__row">
+			<p class="clock__where">{ s.T("clock.you") }</p>
+			<p class="clock__time" dir="ltr" data-clock="you">--:--</p>
+			<div class="clock__bar" dir="ltr" aria-hidden="true" data-bar="you"><span></span></div>
+		</div>
+	</div>
+}
+
+// shots is a photo stack that opens the gallery with every src: up to n
+// thumbnails, or n "photo soon" placeholders while srcs is empty.
+templ shots(s *content.Snapshot, srcs []string, aria string, n int, class string) {
+	if len(srcs) == 0 {
+		<div class={ "shots shots--soon " + class } data-n={ strconv.Itoa(n) }>
+			for range n {
+				@photoSoon(s)
+			}
+		</div>
+	} else {
+		<button
+			type="button"
+			class={ "shots " + class }
+			data-n={ strconv.Itoa(min(n, len(srcs))) }
+			data-images-srcs={ strings.Join(srcs, ",") }
+			aria-label={ aria }
+		>
+			for _, src := range srcs[:min(n, len(srcs))] {
+				<span class="shots__shot px"><img src={ src } alt="" loading="lazy" decoding="async"/></span>
+			}
+			if len(srcs) > 1 {
+				<span class="shots__count" dir="ltr">{ strconv.Itoa(len(srcs)) }</span>
+			}
+		</button>
+	}
+}
+
+// photoSoon holds a photo's place until there is one.
+templ photoSoon(s *content.Snapshot) {
+	<span class="photo-soon px">
+		<span class="photo-soon__icon" aria-hidden="true"></span>
+		<span class="photo-soon__label">{ s.T("photo.soon") }</span>
+	</span>
+}
