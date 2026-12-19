@@ -8,6 +8,18 @@ export function initHeader() {
   const onScroll = () => header.classList.toggle("is-scrolled", scrollY > 8);
   addEventListener("scroll", onScroll, { passive: true });
   onScroll();
+
+  // Close the phone language dropdown on outside click or Escape.
+  const menu = header.querySelector<HTMLDetailsElement>(".nav__lang-menu");
+  if (!menu) return;
+  document.addEventListener("click", e => {
+    if (menu.open && !menu.contains(e.target as Node)) menu.open = false;
+  });
+  document.addEventListener("keydown", e => {
+    if (e.key !== "Escape" || !menu.open) return;
+    menu.open = false;
+    menu.querySelector("summary")?.focus();
+  });
 }
 
 export function initScrollTop() {

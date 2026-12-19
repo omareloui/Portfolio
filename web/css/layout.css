@@ -265,10 +265,76 @@
   }
 }
 
+/* Phone language dropdown: shows the current language, opens the full list */
+.nav__lang-menu {
+  display: none;
+  position: relative;
+  font-family: var(--font-pixel);
+  font-size: 0.72rem;
+
+  summary {
+    display: flex;
+    align-items: center;
+    gap: 0.2rem;
+    padding: 0.25rem 0.3rem;
+    color: var(--accent);
+    cursor: pointer;
+    list-style: none;
+
+    &::-webkit-details-marker {
+      display: none;
+    }
+  }
+
+  .nav__lang-caret {
+    color: var(--text-faint);
+    transition: transform 160ms;
+  }
+
+  &[open] .nav__lang-caret {
+    transform: rotate(180deg);
+  }
+
+  .nav__langs {
+    --box-fill: var(--card);
+    --box-border: var(--line-strong);
+    --pc: 3px;
+    position: absolute;
+    top: calc(100% + 0.5rem);
+    inset-inline-end: 0;
+    flex-direction: column;
+    padding: 4px;
+  }
+}
+
 /* On small screens keep only the resume link at the end */
 @media (max-width: 767px) {
   .nav__link:not(.nav__resume) {
     display: none;
+  }
+}
+
+/* Phones: fold the language list and tighten spacing so the nav fits one row */
+@media (max-width: 479px) {
+  .nav {
+    gap: 0.5rem;
+  }
+
+  .nav__end {
+    gap: 0.5rem;
+    align-items: center;
+  }
+
+  .nav__modes a {
+    padding-inline: 0.6rem;
+  }
+
+  .nav__langs--inline {
+    display: none;
+  }
+
+  .nav__lang-menu {
+    display: block;
   }
 }
 /* }}} */

@@ -169,9 +169,21 @@ templ modeLink(p Page, href, long, short string) {
 	</a>
 }
 
-// langSwitch links to the same page in every served language.
+// langSwitch links to the same page in every served language: inline on wide
+// screens, folded into a small dropdown on phones so the nav fits one row.
 templ langSwitch(p Page, s *content.Snapshot) {
-	<ul class="nav__langs" aria-label={ s.T("nav.lang_aria") }>
+	@langList(p, s, "nav__langs nav__langs--inline")
+	<details class="nav__lang-menu">
+		<summary aria-label={ s.T("nav.lang_aria") }>
+			<span lang={ p.Lang.HTMLLang() }>{ p.Lang.Short() }</span>
+			<span class="nav__lang-caret" aria-hidden="true">▾</span>
+		</summary>
+		@langList(p, s, "nav__langs px-box")
+	</details>
+}
+
+templ langList(p Page, s *content.Snapshot, class string) {
+	<ul class={ class } aria-label={ s.T("nav.lang_aria") }>
 		for _, l := range s.Settings.Langs {
 			<li>
 				<a
