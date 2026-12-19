@@ -1,0 +1,84 @@
+/* GSAP-driven motion (web/ts/motion). Everything here degrades to static. */
+
+/* Glowing dot-matrix text {{{ */
+.dots {
+  display: block;
+  color: var(--tone, var(--accent));
+  pointer-events: none;
+}
+
+.contact__dots {
+  position: absolute;
+  z-index: -1;
+  right: clamp(0.75rem, 3vw, 1.75rem);
+  bottom: clamp(0.75rem, 3vw, 1.5rem);
+  width: min(100%, 360px);
+  height: 96px;
+  opacity: 0.85;
+}
+
+.not-found__dots {
+  width: 100%;
+  max-width: 420px;
+  height: clamp(90px, 18vw, 140px);
+}
+/* }}} */
+
+/* Marquee: GSAP owns the track once it takes over {{{ */
+.marquee.is-gsap .marquee__track {
+  animation: none;
+}
+/* }}} */
+
+/* Clock: one clipped cell per glyph so digits can roll {{{ */
+.clock__ch {
+  display: inline-grid;
+  overflow: hidden;
+  vertical-align: bottom;
+
+  span {
+    grid-area: 1 / 1;
+  }
+}
+/* }}} */
+
+/* Tile hover nudges {{{ */
+@media (hover: hover) {
+  /* Download arrow steps down, as if dropping the file */
+  .resume-link svg {
+    transition: translate var(--hover-ms) var(--ease);
+  }
+  .resume:hover .resume-link svg {
+    translate: 0 3px;
+  }
+
+  /* /now bullets step right one after another */
+  .now li::before {
+    transition: translate var(--hover-ms) var(--ease);
+  }
+  .now:hover li::before {
+    translate: 4px 0;
+  }
+  .now:hover li:nth-child(2)::before {
+    transition-delay: 60ms;
+  }
+  .now:hover li:nth-child(3)::before {
+    transition-delay: 120ms;
+  }
+  .now:hover li:nth-child(n + 4)::before {
+    transition-delay: 180ms;
+  }
+}
+/* }}} */
+
+/* Clock "now" markers breathe {{{ */
+.clock__bar span {
+  animation: needle-pulse 1.6s ease-in-out infinite alternate;
+}
+
+@keyframes needle-pulse {
+  to {
+    opacity: 0.4;
+  }
+}
+/* }}} */

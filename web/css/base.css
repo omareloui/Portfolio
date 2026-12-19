@@ -35,6 +35,7 @@
   --font-mono: "Departure Mono", ui-monospace, SFMono-Regular, Menlo, monospace;
 
   --ease: cubic-bezier(0.22, 1, 0.36, 1);
+  --hover-ms: 240ms;
   --gutter: 16px;
   --max-w: 1180px;
 
@@ -129,13 +130,15 @@ main {
   flex: 1;
 }
 
+/* Tiles fade in and rise. JS (initReveal) numbers each batch that enters
+   the viewport together, so the first screen cascades in DOM order. */
 [data-reveal] {
   opacity: 0;
-  translate: 0 14px;
+  translate: 0 8px;
   transition:
-    opacity 700ms var(--ease),
-    translate 700ms var(--ease);
-  transition-delay: calc(var(--reveal-delay, 0) * 60ms);
+    opacity 400ms ease-out,
+    translate 400ms ease-out;
+  transition-delay: calc(var(--reveal-delay, 0) * 35ms);
 
   &.is-visible {
     opacity: 1;

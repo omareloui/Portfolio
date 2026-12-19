@@ -96,7 +96,7 @@ templ Home(p Page, s *content.Snapshot, x HomeExtra) {
 				</div>
 			}
 			@card(CardProps{Span: 5, SpanMd: 12, Label: "contact", ID: "contact", Class: "contact", Tag: "section", Attrs: map[string]any{"aria-label": "Contact"}}) {
-				@contours("contact__contours", 3, 14)
+				@dotText("HELLO", "contact__dots")
 				<h2 class="contact__title">Let's build something together.</h2>
 				<p class="contact__lead">Got a role, a project, or a question? My inbox is open.</p>
 				if s.Settings.ContactEmail != "" {

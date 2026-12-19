@@ -9,6 +9,7 @@ templ NotFound(p Page, s *content.Snapshot, q Quote) {
 		<div class="container not-found">
 			<div class="not-found__hero">
 				<div class="not-found__content">
+					@dotText("404", "not-found__dots")
 					<p class="not-found__label"><span class="accent">404</span> — Not found</p>
 					<h1>This page <em>wandered off.</em></h1>
 					<p>The link might be broken, or the page may have moved. Let's get you back on track.</p>

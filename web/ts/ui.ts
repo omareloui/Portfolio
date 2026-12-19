@@ -1,6 +1,5 @@
 // Small per-component behaviors. Each one is a no-op when its element isn't on the page.
-
-const reducedMotion = () => matchMedia("(prefers-reduced-motion: reduce)").matches;
+import { gsap, reducedMotion } from "./motion/gsap";
 
 /** Glassy header once the page scrolls. */
 export function initHeader() {
@@ -42,15 +41,63 @@ export function initClock() {
     `${String(Math.floor(mins / 60)).padStart(2, "0")}:${String(mins % 60).padStart(2, "0")}`;
 
   const $ = (sel: string) => root.querySelector<HTMLElement>(sel)!;
+  const animate = !reducedMotion();
+
+  const moveBar = (el: HTMLElement, mins: number) => {
+    const left = `${(mins / 1440) * 100}%`;
+    if (animate) gsap.to(el, { left, duration: 1.2, ease: "power3.out" });
+    else el.style.left = left;
+  };
+
+  /**
+   * Show `text` one glyph per cell, rolling only the glyphs that changed: the
+   * old one slides up and out while the new one slides in from below.
+   */
+  const flipTo = (el: HTMLElement, text: string) => {
+    el.setAttribute("aria-label", text);
+    if (!animate) {
+      el.textContent = text;
+      return;
+    }
+    let cells = [...el.querySelectorAll<HTMLElement>(".clock__ch")];
+    if (cells.length !== text.length) {
+      // First paint: build the cells from whatever placeholder is showing.
+      const prev = el.textContent ?? "";
+      el.replaceChildren(
+        ...[...text].map((_, i) => {
+          const cell = document.createElement("span");
+          cell.className = "clock__ch";
+          cell.setAttribute("aria-hidden", "true");
+          const g = document.createElement("span");
+          g.textContent = prev[i] ?? " ";
+          cell.append(g);
+          return cell;
+        }),
+      );
+      cells = [...el.querySelectorAll<HTMLElement>(".clock__ch")];
+    }
+    [...text].forEach((ch, i) => {
+      const cell = cells[i]!;
+      const old = cell.lastElementChild as HTMLElement | null;
+      if (old?.textContent === ch) return;
+      const next = document.createElement("span");
+      next.textContent = ch;
+      cell.append(next);
+      const delay = i * 0.06;
+      gsap.fromTo(next, { yPercent: 100 }, { yPercent: 0, duration: 0.5, delay, ease: "power3.out" });
+      if (old)
+        gsap.to(old, { yPercent: -100, duration: 0.5, delay, ease: "power3.out", onComplete: () => old.remove() });
+    });
+  };
 
   function render() {
     const home = minutesIn(tz);
     const you = minutesIn();
 
-    $('[data-clock="home"]').textContent = hhmm(home);
-    $('[data-clock="you"]').textContent = hhmm(you);
-    $('[data-bar="home"] span').style.left = `${(home / 1440) * 100}%`;
-    $('[data-bar="you"] span').style.left = `${(you / 1440) * 100}%`;
+    flipTo($('[data-clock="home"]'), hhmm(home));
+    flipTo($('[data-clock="you"]'), hhmm(you));
+    moveBar($('[data-bar="home"] span'), home);
+    moveBar($('[data-bar="you"] span'), you);
 
     let diff = home - you;
     if (diff > 720) diff -= 1440;

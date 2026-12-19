@@ -93,9 +93,15 @@
   color: var(--text);
   rotate: var(--tilt);
   transition:
-    rotate 300ms var(--ease),
-    translate 300ms var(--ease),
-    opacity 700ms var(--ease);
+    rotate var(--hover-ms) var(--ease),
+    translate 400ms ease-out,
+    opacity 400ms ease-out;
+
+  &.is-revealed {
+    transition:
+      rotate var(--hover-ms) var(--ease),
+      translate var(--hover-ms) var(--ease);
+  }
 
   /* Pixel "tape" strip */
   &::after {

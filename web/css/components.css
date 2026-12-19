@@ -24,10 +24,10 @@
   }
 
   &.card--link {
-    /* keep the reveal's opacity fade alongside the hover lift */
-    transition:
-      translate 260ms var(--ease),
-      opacity 700ms var(--ease);
+    /* After the reveal, the hover lift gets its own quicker timing */
+    &.is-revealed {
+      transition: translate var(--hover-ms) var(--ease);
+    }
 
     &:hover {
       color: inherit;
@@ -55,7 +55,7 @@
       transparent 65%
     );
     opacity: 0;
-    transition: opacity 300ms;
+    transition: opacity var(--hover-ms) var(--ease);
   }
 }
 
@@ -69,12 +69,22 @@
   display: inline-block;
   width: fit-content;
   margin-bottom: 0.9rem;
-  padding: 0.1rem 0.55rem;
-  border-inline: 1px solid var(--line-strong);
+  padding-block: 0.1rem;
   font-family: var(--font-pixel);
   font-size: 0.75rem;
   letter-spacing: 0.02em;
   color: var(--text-muted);
+  transition:
+    color var(--hover-ms) var(--ease),
+    translate var(--hover-ms) var(--ease);
+}
+
+/* Hovering a tile wakes its label up: brighter, a small step right */
+@media (hover: hover) {
+  .card:hover .card__label {
+    color: var(--text);
+    translate: 3px 0;
+  }
 }
 
 .card__arrow {
@@ -86,13 +96,13 @@
   line-height: 1;
   color: var(--text-muted);
   transition:
-    color 200ms,
-    translate 200ms var(--ease);
+    color var(--hover-ms) var(--ease),
+    translate var(--hover-ms) var(--ease);
 }
 
 .card--link:hover .card__arrow {
   color: var(--tone);
-  translate: 3px -3px;
+  translate: 4px -4px;
 }
 /* }}} */
 
@@ -245,16 +255,22 @@
   background: none;
   color: var(--text-faint);
   cursor: pointer;
-  transition: color 160ms;
+  transition: color var(--hover-ms) var(--ease);
 
   &:hover,
   &[aria-pressed="true"] {
     color: var(--c);
   }
 
+  /* Swatches rest tipped 45°, stand upright when picked, pop on hover */
   &:hover .picker__swatch {
-    translate: 0 -3px;
+    rotate: 0deg;
+    scale: 1.2;
     filter: brightness(1.1);
+  }
+
+  &[aria-pressed="true"] .picker__swatch {
+    rotate: 0deg;
   }
 
   &[aria-pressed="true"] .picker__swatch {
@@ -273,9 +289,11 @@
   width: calc(var(--s) * 7);
   height: calc(var(--s) * 7);
   background: var(--c);
+  rotate: 45deg;
   transition:
-    translate 160ms var(--ease),
-    filter 160ms;
+    rotate var(--hover-ms) var(--ease),
+    scale var(--hover-ms) var(--ease),
+    filter var(--hover-ms) var(--ease);
   box-shadow: inset calc(var(--s) * -1) calc(var(--s) * -1) 0 rgb(0 0 0 / 0.28);
 }
 

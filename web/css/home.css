@@ -84,7 +84,7 @@
     object-fit: cover;
     object-position: center 20%;
     filter: grayscale(1) contrast(1.15) brightness(0.9);
-    transition: filter 500ms;
+    transition: filter 400ms var(--ease);
   }
 
   figcaption {
@@ -193,7 +193,7 @@
   display: flex;
   align-items: center;
   gap: 0.6rem;
-  transition: color 160ms;
+  transition: color var(--hover-ms) var(--ease);
 }
 
 .role__now {
@@ -302,12 +302,13 @@
     object-position: top;
     filter: saturate(0.6) brightness(0.85);
     transition:
-      scale 700ms var(--ease),
-      filter 400ms;
+      scale 400ms var(--ease),
+      filter 400ms var(--ease);
   }
 
   &:hover img,
-  &:focus-visible img {
+  &:focus-visible img,
+  .project:hover & img {
     scale: 1.04;
     filter: none;
   }
@@ -371,12 +372,6 @@
   display: flex;
   flex-direction: column;
   align-items: flex-start;
-}
-
-.contact__contours {
-  width: 620px;
-  right: -200px;
-  bottom: -260px;
 }
 
 .contact__title {

@@ -61,6 +61,12 @@ templ contours(class string, seed uint32, rings int) {
 	</svg>
 }
 
+// Glowing dot-matrix rendering of `text` (web/ts/motion/dots.ts). Decorative:
+// the readable text must exist elsewhere on the page.
+templ dotText(text string, class string) {
+	<canvas class={ "dots " + class } data-dots={ text } aria-hidden="true"></canvas>
+}
+
 templ marquee(items []string, duration int, large bool) {
 	<div
 		if large {

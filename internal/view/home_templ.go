@@ -449,7 +449,7 @@ func Home(p Page, s *content.Snapshot, x HomeExtra) templ.Component {
 					}()
 				}
 				ctx = templ.InitializeContext(ctx)
-				templ_7745c5c3_Err = contours("contact__contours", 3, 14).Render(ctx, templ_7745c5c3_Buffer)
+				templ_7745c5c3_Err = dotText("HELLO", "contact__dots").Render(ctx, templ_7745c5c3_Buffer)
 				if templ_7745c5c3_Err != nil {
 					return templ_7745c5c3_Err
 				}

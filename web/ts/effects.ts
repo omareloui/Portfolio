@@ -1,4 +1,4 @@
-const reducedMotion = () => matchMedia("(prefers-reduced-motion: reduce)").matches;
+import { reducedMotion } from "./motion/gsap";
 
 /** Fade/rise elements marked with `data-reveal` once they scroll into view. */
 export function initReveal() {
@@ -8,13 +8,26 @@ export function initReveal() {
     return;
   }
 
+  // Once revealed, drop the stagger delay so it doesn't also hold back hover
+  // transitions, and let CSS switch those to their snappier stepped timing.
+  const settle = (el: HTMLElement) => {
+    el.style.removeProperty("--reveal-delay");
+    el.classList.add("is-revealed");
+  };
+
   const observer = new IntersectionObserver(
     entries => {
-      entries.forEach(entry => {
-        if (!entry.isIntersecting) return;
-        entry.target.classList.add("is-visible");
-        observer.unobserve(entry.target);
-      });
+      // Everything entering together cascades in DOM order, 35ms apart (CSS).
+      entries
+        .filter(e => e.isIntersecting)
+        .map(e => e.target as HTMLElement)
+        .sort((a, b) => (a.compareDocumentPosition(b) & Node.DOCUMENT_POSITION_FOLLOWING ? -1 : 1))
+        .forEach((el, i) => {
+          el.style.setProperty("--reveal-delay", String(i));
+          el.classList.add("is-visible");
+          setTimeout(() => settle(el), 400 + i * 35 + 50);
+          observer.unobserve(el);
+        });
     },
     { threshold: 0.12, rootMargin: "0px 0px -40px 0px" },
   );

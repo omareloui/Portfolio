@@ -36,9 +36,9 @@
   white-space: nowrap;
   cursor: pointer;
   transition:
-    background 160ms,
-    color 160ms,
-    translate 160ms var(--ease);
+    background var(--hover-ms) var(--ease),
+    color var(--hover-ms) var(--ease),
+    translate var(--hover-ms) var(--ease);
 
   svg {
     width: 1.05em;
