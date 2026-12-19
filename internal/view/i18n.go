@@ -22,10 +22,14 @@ type alternate struct {
 	URL      string
 }
 
-// Alternates lists the page in every language, plus x-default (English).
-func (p Page) Alternates() []alternate {
-	out := make([]alternate, 0, len(i18n.All)+1)
-	for _, l := range i18n.All {
+// Alternates lists the page in every served language, plus x-default
+// (English). A lone language needs no alternates.
+func (p Page) Alternates(langs []i18n.Lang) []alternate {
+	if len(langs) < 2 {
+		return nil
+	}
+	out := make([]alternate, 0, len(langs)+1)
+	for _, l := range langs {
 		out = append(out, alternate{l.HTMLLang(), siteURL + l.Href(p.Path)})
 	}
 	return append(out, alternate{"x-default", siteURL + p.Path})

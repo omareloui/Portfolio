@@ -175,8 +175,9 @@ func etagMatch(header, etag string) bool {
 // pageComponents builds the cacheable pages for every language, keyed by
 // their localized path ("/", "/es/personal", …).
 func (s *Server) pageComponents(all content.Snapshots, year int) map[string]templ.Component {
-	pages := make(map[string]templ.Component, 3*len(i18n.All))
-	for _, l := range i18n.All {
+	langs := all[i18n.EN].Settings.Langs
+	pages := make(map[string]templ.Component, 3*len(langs))
+	for _, l := range langs {
 		snap := all[l]
 		base := view.Page{Lang: l, CSS: s.assets.Manifest["main.css"], JS: s.assets.Manifest["main.js"], Year: year, ScrollTop: true}
 

@@ -70,7 +70,7 @@ func (s *Server) handleSign(w http.ResponseWriter, r *http.Request) {
 		s.gbRedirect(w, r, i18n.EN, "gb.err_form")
 		return
 	}
-	lang := i18n.Parse(r.PostForm.Get("lang"))
+	lang := s.lang(i18n.Parse(r.PostForm.Get("lang")))
 	gbPath := lang.Href("/guestbook")
 
 	// Honeypot: humans never see this field. Pretend it worked.
@@ -221,7 +221,7 @@ func (s *Server) handleHeart(w http.ResponseWriter, r *http.Request) {
 		writeJSON(w, map[string]any{"id": id, "count": count, "mine": mine, "owner": owner})
 		return
 	}
-	lang := i18n.Parse(r.PostFormValue("lang"))
+	lang := s.lang(i18n.Parse(r.PostFormValue("lang")))
 	http.Redirect(w, r, lang.Href("/guestbook")+"#note-"+strconv.FormatInt(id, 10), http.StatusSeeOther)
 }
 

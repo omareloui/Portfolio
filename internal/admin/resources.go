@@ -256,6 +256,8 @@ var SettingKeys = []Field{
 	{Col: "phone", Label: "Phone", Kind: Text, Opt: true},
 	{Col: "resume_url", Label: "Resume PDF URL", Kind: URL, Opt: true, Hint: "Fetched hourly and served at /resume."},
 	{Col: "personal_disabled", Label: "Hide personal page", Kind: Bool, Hint: "/personal returns 404 and every link to it disappears."},
+	{Col: "lang_es_disabled", Label: "Disable Spanish", Kind: Bool, Hint: "/es pages redirect to English and the language drops out of the switcher, hreflang and sitemap. Translations are kept."},
+	{Col: "lang_ar_disabled", Label: "Disable Arabic", Kind: Bool, Hint: "/ar pages redirect to English and the language drops out of the switcher, hreflang and sitemap. Translations are kept."},
 }
 
 // describeUIText explains a site-copy key on its edit page.

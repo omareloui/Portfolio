@@ -8,6 +8,7 @@ import (
 	"encoding/json"
 	"fmt"
 	"net/url"
+	"slices"
 	"strings"
 	"sync"
 	"sync/atomic"
@@ -27,7 +28,18 @@ type Settings struct {
 	JobTitle     string
 	// PersonalDisabled takes /personal offline and hides links to it.
 	PersonalDisabled bool
+	// Langs lists the languages served, English first. Translations of a
+	// disabled language stay in the DB but its pages go offline.
+	Langs []i18n.Lang
 }
+
+// LangEnabled reports whether pages in l are served.
+func (s Settings) LangEnabled(l i18n.Lang) bool {
+	return slices.Contains(s.Langs, l)
+}
+
+// LangDisabledKey is the settings key that takes a translation offline.
+func LangDisabledKey(l i18n.Lang) string { return "lang_" + string(l) + "_disabled" }
 
 type Link struct {
 	Label string
@@ -287,6 +299,16 @@ func (r *rows) localize(l i18n.Lang) *Snapshot {
 			s.Settings.JobTitle = v
 		case "personal_disabled":
 			s.Settings.PersonalDisabled = kv.Value == "1"
+		}
+	}
+	off := make(map[string]bool, len(r.settings))
+	for _, kv := range r.settings {
+		off[kv.Key] = kv.Value == "1"
+	}
+	s.Settings.Langs = []i18n.Lang{i18n.EN}
+	for _, tl := range i18n.Translated {
+		if !off[LangDisabledKey(tl)] {
+			s.Settings.Langs = append(s.Settings.Langs, tl)
 		}
 	}
 	if s.Settings.TimeZone == "" {

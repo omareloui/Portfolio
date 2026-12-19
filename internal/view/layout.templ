@@ -4,7 +4,6 @@ import (
 	"strconv"
 
 	"github.com/omareloui/portfolio/internal/content"
-	"github.com/omareloui/portfolio/internal/i18n"
 )
 
 const gTagID = "G-MD040L0DB2"
@@ -59,7 +58,7 @@ templ head(p Page, s *content.Snapshot) {
 		<meta name="robots" content="noindex, nofollow"/>
 	} else {
 		<link rel="canonical" href={ p.URL() }/>
-		for _, a := range p.Alternates() {
+		for _, a := range p.Alternates(s.Settings.Langs) {
 			<link rel="alternate" hreflang={ a.HrefLang } href={ a.URL }/>
 		}
 	}
@@ -99,7 +98,7 @@ templ seo(p Page, s *content.Snapshot) {
 	<meta property="og:type" content="website"/>
 	<meta property="og:url" content={ p.URL() }/>
 	<meta property="og:locale" content={ p.Lang.Locale() }/>
-	for _, l := range i18n.All {
+	for _, l := range s.Settings.Langs {
 		if l != p.Lang {
 			<meta property="og:locale:alternate" content={ l.Locale() }/>
 		}
@@ -155,7 +154,9 @@ templ header(p Page, s *content.Snapshot) {
 				<a href="/resume" target="_blank" rel="noopener" class="nav__link nav__resume">
 					<span data-scramble>{ s.T("nav.resume") }</span> ↗
 				</a>
-				@langSwitch(p, s)
+				if len(s.Settings.Langs) > 1 {
+					@langSwitch(p, s)
+				}
 			</div>
 		</nav>
 	</header>
@@ -168,10 +169,10 @@ templ modeLink(p Page, href, long, short string) {
 	</a>
 }
 
-// langSwitch links to the same page in every language.
+// langSwitch links to the same page in every served language.
 templ langSwitch(p Page, s *content.Snapshot) {
 	<ul class="nav__langs" aria-label={ s.T("nav.lang_aria") }>
-		for _, l := range i18n.All {
+		for _, l := range s.Settings.Langs {
 			<li>
 				<a
 					href={ templ.SafeURL(l.Href(p.Path)) }

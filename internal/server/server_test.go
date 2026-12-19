@@ -531,6 +531,81 @@ func TestPersonalDisabled(t *testing.T) {
 	}
 }
 
+func TestLangDisabled(t *testing.T) {
+	e := newEnv(t, "")
+	c := e.client()
+	if res, _ := e.do(c, "POST", "/admin/login", url.Values{"password": {testPassword}}, nil); res.Header.Get("Location") != "/admin" {
+		t.Fatal("login failed")
+	}
+
+	// Post the settings form as-is, turning the given languages off.
+	setOff := func(langs ...i18n.Lang) {
+		t.Helper()
+		form := url.Values{}
+		rows, err := e.db.RQ.ListSettings(context.Background())
+		if err != nil {
+			t.Fatal(err)
+		}
+		for _, kv := range rows {
+			form.Set(kv.Key, kv.Value)
+		}
+		for _, l := range i18n.Translated {
+			form.Del(content.LangDisabledKey(l))
+		}
+		for _, l := range langs {
+			form.Set(content.LangDisabledKey(l), "1")
+		}
+		res, _ := e.do(c, "POST", "/admin/settings", form, nil)
+		if loc := res.Header.Get("Location"); !strings.Contains(loc, "ok=") {
+			t.Fatalf("save settings: %d %s", res.StatusCode, loc)
+		}
+	}
+
+	setOff(i18n.ES)
+	for path, want := range map[string]string{
+		"/es":                 "/",
+		"/es/":                "/",
+		"/es/guestbook":       "/guestbook",
+		"/es/guestbook?err=x": "/guestbook?err=x",
+		"/es/nope":            "/nope",
+	} {
+		res, _ := e.do(c, "GET", path, nil, nil)
+		if res.StatusCode != http.StatusFound || res.Header.Get("Location") != want {
+			t.Errorf("%s: want 302 → %s, got %d → %s", path, want, res.StatusCode, res.Header.Get("Location"))
+		}
+	}
+	_, home := e.do(c, "GET", "/", nil, nil)
+	if strings.Contains(home, `href="/es`) || strings.Contains(home, `hreflang="es"`) || strings.Contains(home, "es_ES") {
+		t.Error("home still points at Spanish")
+	}
+	if !strings.Contains(home, `href="/ar"`) {
+		t.Error("home lost the Arabic link")
+	}
+	if res, _ := e.do(c, "GET", "/ar/guestbook", nil, nil); res.StatusCode != 200 {
+		t.Errorf("/ar/guestbook: %d", res.StatusCode)
+	}
+	if _, sm := e.do(c, "GET", "/sitemap.xml", nil, nil); strings.Contains(sm, "/es") || !strings.Contains(sm, "/ar") {
+		t.Error("sitemap languages wrong with Spanish off")
+	}
+
+	setOff(i18n.ES, i18n.AR)
+	_, home = e.do(c, "GET", "/", nil, nil)
+	if strings.Contains(home, "nav__langs") || strings.Contains(home, "hreflang") {
+		t.Error("English-only site still renders the switcher or hreflang")
+	}
+	if res, _ := e.do(c, "GET", "/ar/personal", nil, nil); res.Header.Get("Location") != "/personal" {
+		t.Errorf("/ar/personal: want redirect to /personal, got %d", res.StatusCode)
+	}
+
+	setOff()
+	if res, _ := e.do(c, "GET", "/es", nil, nil); res.StatusCode != 200 {
+		t.Errorf("re-enabled /es: %d", res.StatusCode)
+	}
+	if _, home := e.do(c, "GET", "/", nil, nil); !strings.Contains(home, `hreflang="es"`) {
+		t.Error("home lost Spanish after re-enabling")
+	}
+}
+
 func TestResume(t *testing.T) {
 	pdf := "%PDF-1.7 fake resume " + strings.Repeat("x", 2048)
 	var served atomic.Value

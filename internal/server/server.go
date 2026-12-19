@@ -94,10 +94,11 @@ func (s *Server) setSitemap(snap *content.Snapshot) {
 	b.WriteString(`<?xml version="1.0" encoding="UTF-8"?>
 <urlset xmlns="http://www.sitemaps.org/schemas/sitemap/0.9" xmlns:xhtml="http://www.w3.org/1999/xhtml">
 `)
+	langs := snap.Settings.Langs
 	for _, p := range paths {
-		for _, l := range i18n.All {
+		for _, l := range langs {
 			b.WriteString("<url><loc>" + site + l.Href(p) + "</loc>")
-			for _, alt := range i18n.All {
+			for _, alt := range langs {
 				b.WriteString(`<xhtml:link rel="alternate" hreflang="` + alt.HTMLLang() + `" href="` + site + alt.Href(p) + `"/>`)
 			}
 			b.WriteString("</url>\n")
@@ -196,6 +197,9 @@ func (s *Server) page(path string) http.HandlerFunc {
 		p := s.pages.get(path)
 		if p == nil {
 			if s.pages.ready() { // page turned off from the admin
+				if s.redirectDisabledLang(w, r) {
+					return
+				}
 				s.notFound(w, r)
 				return
 			}
@@ -226,11 +230,38 @@ func (s *Server) fallback(w http.ResponseWriter, r *http.Request) {
 		http.Redirect(w, r, trimmed, http.StatusMovedPermanently)
 		return
 	}
+	if s.redirectDisabledLang(w, r) {
+		return
+	}
 	s.notFound(w, r)
+}
+
+// lang returns l when it's served, English otherwise.
+func (s *Server) lang(l i18n.Lang) i18n.Lang {
+	if s.store.Get(i18n.EN).Settings.LangEnabled(l) {
+		return l
+	}
+	return i18n.EN
+}
+
+// redirectDisabledLang sends requests for a language turned off in the
+// admin to the English page (temporarily, so it can come back).
+func (s *Server) redirectDisabledLang(w http.ResponseWriter, r *http.Request) bool {
+	l, rest := i18n.FromPath(r.URL.Path)
+	if s.lang(l) == l {
+		return false
+	}
+	target := rest
+	if r.URL.RawQuery != "" {
+		target += "?" + r.URL.RawQuery
+	}
+	http.Redirect(w, r, target, http.StatusFound)
+	return true
 }
 
 func (s *Server) notFound(w http.ResponseWriter, r *http.Request) {
 	lang, rest := i18n.FromPath(r.URL.Path)
+	lang = s.lang(lang)
 	snap := s.store.Get(lang)
 	var q view.Quote
 	if snap.QuoteCount > 0 {
