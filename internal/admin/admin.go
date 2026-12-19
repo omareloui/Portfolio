@@ -29,6 +29,13 @@ type Config struct {
 	CSS, JS      string
 	ClientIP     func(*http.Request) string
 	OnError      func(http.ResponseWriter, *http.Request, error)
+	Resume       ResumeCache // optional
+}
+
+// ResumeCache is the server's in-memory copy of the resume PDF.
+type ResumeCache interface {
+	Status() string
+	Refresh(ctx context.Context) error
 }
 
 type Admin struct {
@@ -48,6 +55,7 @@ func New(cfg Config) *Admin {
 	m.HandleFunc("GET /admin/{$}", a.authed(a.dashboard))
 	m.HandleFunc("GET /admin/settings", a.authed(a.settingsPage))
 	m.HandleFunc("POST /admin/settings", a.authed(a.settingsPost))
+	m.HandleFunc("POST /admin/settings/resume", a.authed(a.refreshResume))
 	m.HandleFunc("GET /admin/{res}", a.authed(a.list))
 	m.HandleFunc("GET /admin/{res}/new", a.authed(a.editPage))
 	m.HandleFunc("POST /admin/{res}/new", a.authed(a.save))
@@ -494,10 +502,30 @@ func (a *Admin) settingsPage(w http.ResponseWriter, r *http.Request) {
 	for _, kv := range rows {
 		vals[kv.Key] = kv.Value
 	}
+	resume := ""
+	if a.cfg.Resume != nil {
+		resume = a.cfg.Resume.Status()
+	}
 	msg, kind := flash(r)
 	a.page(w, r, http.StatusOK, "Settings", func() error {
-		return Settings(a.chrome("Settings"), vals, msg, kind).Render(r.Context(), w)
+		return Settings(a.chrome("Settings"), vals, resume, msg, kind).Render(r.Context(), w)
 	})
+}
+
+// refreshResume re-downloads the resume PDF now instead of waiting for the
+// hourly fetch.
+func (a *Admin) refreshResume(w http.ResponseWriter, r *http.Request) {
+	if a.cfg.Resume == nil {
+		http.NotFound(w, r)
+		return
+	}
+	ctx, cancel := context.WithTimeout(r.Context(), 30*time.Second)
+	defer cancel()
+	if err := a.cfg.Resume.Refresh(ctx); err != nil {
+		redirectFlash(w, r, "/admin/settings", "err", "Resume fetch failed: "+err.Error())
+		return
+	}
+	redirectFlash(w, r, "/admin/settings", "ok", "Resume refetched.")
 }
 
 func (a *Admin) settingsPost(w http.ResponseWriter, r *http.Request) {

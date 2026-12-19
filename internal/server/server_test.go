@@ -9,6 +9,7 @@ import (
 	"net/url"
 	"path/filepath"
 	"strings"
+	"sync/atomic"
 	"testing"
 	"time"
 
@@ -351,8 +352,10 @@ func TestAdmin(t *testing.T) {
 
 func TestResume(t *testing.T) {
 	pdf := "%PDF-1.7 fake resume " + strings.Repeat("x", 2048)
+	var served atomic.Value
+	served.Store(pdf)
 	upstream := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
-		w.Write([]byte(pdf))
+		w.Write([]byte(served.Load().(string)))
 	}))
 	defer upstream.Close()
 
@@ -382,5 +385,28 @@ func TestResume(t *testing.T) {
 	}
 	if _, home := e.do(e.client(), "GET", "/", nil, nil); !strings.Contains(home, "Download PDF · 2 KB") {
 		t.Error("home should show the resume size")
+	}
+
+	// The admin button refetches right away, ignoring the hourly TTL.
+	v2 := "%PDF-1.7 edited resume " + strings.Repeat("y", 4096)
+	served.Store(v2)
+	anon := e.client()
+	if res, _ := e.do(anon, "POST", "/admin/settings/resume", url.Values{}, nil); res.Header.Get("Location") != "/admin/login" {
+		t.Error("refetch should require login")
+	}
+	admin := e.client()
+	e.do(admin, "POST", "/admin/login", url.Values{"password": {testPassword}}, nil)
+	if _, page := e.do(admin, "GET", "/admin/settings", nil, nil); !strings.Contains(page, "Refetch resume now") {
+		t.Error("settings should show the refetch button")
+	}
+	res, _ := e.do(admin, "POST", "/admin/settings/resume", url.Values{}, nil)
+	if loc := res.Header.Get("Location"); !strings.Contains(loc, "ok=") {
+		t.Fatalf("refetch redirect: %q", loc)
+	}
+	if _, body := e.do(e.client(), "GET", "/resume", nil, nil); body != v2 {
+		t.Error("/resume should serve the refetched PDF")
+	}
+	if _, home := e.do(e.client(), "GET", "/", nil, nil); !strings.Contains(home, "Download PDF · 4 KB") {
+		t.Error("home should show the new resume size")
 	}
 }

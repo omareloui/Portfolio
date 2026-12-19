@@ -142,7 +142,7 @@ func (s *Server) Handler() http.Handler {
 		a := admin.New(admin.Config{
 			DB: s.db, Store: s.store, Sessions: s.sessions, PasswordHash: s.cfg.AdminPasswordHash,
 			CSS: s.assets.Manifest["main.css"], JS: s.assets.Manifest["main.js"], ClientIP: s.clientIP,
-			OnError: s.serverError,
+			OnError: s.serverError, Resume: s.resume,
 		})
 		for _, pat := range []string{"GET /admin", "GET /admin/", "POST /admin/"} {
 			mux.Handle(pat, a)

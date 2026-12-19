@@ -197,8 +197,19 @@ templ Edit(c Chrome, res *Resource, row Row, msg, kind string) {
 	}
 }
 
-templ Settings(c Chrome, vals map[string]string, msg, kind string) {
+templ Settings(c Chrome, vals map[string]string, resume, msg, kind string) {
 	@adminFrame(c, "Settings", "settings", msg, kind) {
+		if resume != "" {
+			<form class="admin-form" method="post" action="/admin/settings/resume">
+				<div class="field">
+					<label>Resume cache</label>
+					<span class="field__hint">{ resume } Refetches hourly on its own.</span>
+				</div>
+				<div class="admin-form__foot">
+					<button class="btn" type="submit">Refetch resume now</button>
+				</div>
+			</form>
+		}
 		<form class="admin-form" method="post">
 			for _, f := range SettingKeys {
 				@field(f, vals[f.Col])

@@ -32,8 +32,10 @@ type resume struct {
 	url     string
 	pdf     []byte
 	etag    string
-	fetched time.Time
+	fetched time.Time // last attempt (failures are back-dated, see fetch)
 	busy    bool
+
+	fetchedOK time.Time // last successful download
 }
 
 func newResume(onChange func()) *resume {
@@ -66,10 +68,51 @@ func (rs *resume) setURL(url string) {
 // refresh downloads the PDF if the cached copy is stale. Concurrent calls
 // collapse into one.
 func (rs *resume) refresh(ctx context.Context) {
+	if err := rs.fetch(ctx, false); err != nil {
+		slog.Warn("resume fetch failed", "err", err)
+	}
+}
+
+// Refresh downloads the PDF now, ignoring the TTL. The admin uses it to pick
+// up an edited resume without waiting for the hourly fetch.
+func (rs *resume) Refresh(ctx context.Context) error {
+	return rs.fetch(ctx, true)
+}
+
+// Status describes the cached copy for the admin, e.g. "87 KB, fetched 14:02 UTC".
+func (rs *resume) Status() string {
+	rs.mu.RLock()
+	defer rs.mu.RUnlock()
+	switch {
+	case rs.url == "":
+		return "No resume URL set."
+	case len(rs.pdf) == 0:
+		return "Not cached yet; /resume redirects to the source."
+	}
+	return fmt.Sprintf("%d KB, fetched %s.", (len(rs.pdf)+512)/1024, rs.fetchedOK.UTC().Format("2006-01-02 15:04 UTC"))
+}
+
+var errResumeBusy = errors.New("a fetch is already running, try again in a moment")
+
+func (rs *resume) fetch(ctx context.Context, force bool) error {
 	rs.mu.Lock()
-	if rs.busy || rs.url == "" || time.Since(rs.fetched) < resumeTTL {
+	if rs.url == "" {
 		rs.mu.Unlock()
-		return
+		if force {
+			return errors.New("no resume URL set")
+		}
+		return nil
+	}
+	if rs.busy {
+		rs.mu.Unlock()
+		if force {
+			return errResumeBusy
+		}
+		return nil
+	}
+	if !force && time.Since(rs.fetched) < resumeTTL {
+		rs.mu.Unlock()
+		return nil
 	}
 	rs.busy = true
 	url := rs.url
@@ -83,19 +126,20 @@ func (rs *resume) refresh(ctx context.Context) {
 		// Retry in a few minutes rather than hammering Google on every hit.
 		rs.fetched = time.Now().Add(-resumeTTL + 5*time.Minute)
 		rs.mu.Unlock()
-		slog.Warn("resume fetch failed", "err", err)
-		return
+		return err
 	}
 	oldSize := len(rs.pdf)
 	sum := sha256.Sum256(pdf)
 	rs.pdf = pdf
 	rs.etag = `"` + base64.RawURLEncoding.EncodeToString(sum[:12]) + `"`
 	rs.fetched = time.Now()
+	rs.fetchedOK = rs.fetched
 	rs.mu.Unlock()
 
 	if (oldSize+512)/1024 != (len(pdf)+512)/1024 && rs.onChange != nil {
 		rs.onChange()
 	}
+	return nil
 }
 
 func (rs *resume) download(ctx context.Context, url string) ([]byte, error) {
