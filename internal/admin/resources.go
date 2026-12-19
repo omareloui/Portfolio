@@ -19,6 +19,8 @@ const (
 	URL      = "url"
 	DateTime = "datetime" // RFC3339 or YYYY-MM-DD, stored as UTC "2006-01-02T15:04:05Z"
 	Month    = "month"    // YYYY-MM, shown per language on the site
+	Images   = "images"   // image paths, one per line; files can be uploaded
+	Image    = "image"    // one image path; a file can be uploaded
 )
 
 type Field struct {
@@ -31,7 +33,13 @@ type Field struct {
 	// I18n fields also have <col>_es and <col>_ar columns. Only English is
 	// required; empty translations fall back to it on the site.
 	I18n bool
+	// Upload is the sub-directory files uploaded to an Images / Image field
+	// are stored in (trusted: never comes from the request).
+	Upload string
 }
+
+// uploadName is the form name of the file input for an Images / Image field.
+func (f Field) uploadName() string { return "upload-" + f.Col }
 
 // cols is the field's columns: just Col, or Col plus one per translation.
 func (f Field) cols() []string {
@@ -187,7 +195,7 @@ var Resources = []*Resource{
 			{Col: "tone", Label: "Tone", Kind: Color},
 			{Col: "link", Label: "Live URL", Kind: URL, Opt: true},
 			{Col: "github", Label: "Source URL", Kind: URL, Opt: true},
-			{Col: "images", Label: "Images", Kind: Lines, Opt: true, Hint: "One path per line, e.g. /images/projects/x/01.webp"},
+			{Col: "images", Label: "Images", Kind: Images, Upload: "projects", Opt: true, Hint: "Upload screenshots or paste paths, one per line; the first is the card's cover."},
 			{Col: "technologies", Label: "Technologies", Kind: Lines, Opt: true, Hint: "One per line; the first 5 show on the card."},
 		},
 	},
@@ -219,7 +227,7 @@ var Resources = []*Resource{
 			{Col: "tone", Label: "Tone", Kind: Color},
 			{Col: "link_label", Label: "Link label", Kind: Text, Opt: true, I18n: true},
 			{Col: "link_href", Label: "Link URL", Kind: URL, Opt: true},
-			{Col: "images", Label: "Photos", Kind: Lines, Opt: true, Hint: "One path per line, e.g. /images/hobbies/leather/01.webp. Empty shows a “photo soon” placeholder."},
+			{Col: "images", Label: "Photos", Kind: Images, Upload: "hobbies", Opt: true, Hint: "Upload photos or paste paths, one per line. Empty shows a “photo soon” placeholder."},
 		},
 	},
 	{
@@ -231,7 +239,7 @@ var Resources = []*Resource{
 			{Col: "creator", Label: "By", Kind: Text, Opt: true, Hint: "Director, studio or author."},
 			{Col: "year", Label: "Year", Kind: Text, Opt: true},
 			{Col: "note", Label: "Note", Kind: Text, Opt: true, I18n: true, Hint: "One line on why it stuck."},
-			{Col: "cover", Label: "Cover", Kind: URL, Opt: true, Hint: "e.g. /images/shelf/dune.webp"},
+			{Col: "cover", Label: "Cover", Kind: Image, Upload: "shelf", Opt: true, Hint: "Upload a cover or paste a path. Uploading replaces the current one."},
 		},
 	},
 	{
@@ -302,7 +310,7 @@ var SettingKeys = []Field{
 	{Col: "contact_email", Label: "Contact email", Kind: Text, Opt: true},
 	{Col: "phone", Label: "Phone", Kind: Text, Opt: true},
 	{Col: "resume_url", Label: "Resume PDF URL", Kind: URL, Opt: true, Hint: "Fetched hourly and served at /resume."},
-	{Col: "tinker_images", Label: "Tinkering photos", Kind: Lines, Opt: true, Hint: "Personal page's tinkering card. One path per line, e.g. /images/tinker/voyager-01.webp; the first shows, clicking opens them all. Empty shows a placeholder."},
+	{Col: "tinker_images", Label: "Tinkering photos", Kind: Images, Upload: "tinker", Opt: true, Hint: "Personal page's tinkering card. Upload photos or paste paths, one per line; the first shows, clicking opens them all. Empty shows a placeholder."},
 	{Col: "personal_disabled", Label: "Hide personal page", Kind: Bool, Hint: "/personal returns 404 and every link to it disappears."},
 	{Col: "lang_es_disabled", Label: "Disable Spanish", Kind: Bool, Hint: "/es pages redirect to English and the language drops out of the switcher, hreflang and sitemap. Translations are kept."},
 	{Col: "lang_ar_disabled", Label: "Disable Arabic", Kind: Bool, Hint: "/ar pages redirect to English and the language drops out of the switcher, hreflang and sitemap. Translations are kept."},

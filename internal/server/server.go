@@ -21,6 +21,7 @@ import (
 	"github.com/omareloui/portfolio/internal/content"
 	"github.com/omareloui/portfolio/internal/db"
 	"github.com/omareloui/portfolio/internal/i18n"
+	"github.com/omareloui/portfolio/internal/uploads"
 	"github.com/omareloui/portfolio/internal/view"
 )
 
@@ -33,6 +34,8 @@ type Config struct {
 	AdminPasswordHash string
 	// Commit is the git commit the binary was built from, served by /health.
 	Commit string
+	// Uploads stores and serves images uploaded from the admin.
+	Uploads *uploads.Store
 }
 
 type Server struct {
@@ -185,11 +188,15 @@ func (s *Server) Handler() http.Handler {
 		s.static("application/xml", *s.sitemap.Load())(w, r)
 	})
 
+	if s.cfg.Uploads != nil {
+		mux.Handle("GET "+uploads.Prefix, s.cfg.Uploads)
+	}
+
 	if s.cfg.AdminPasswordHash != "" {
 		a := admin.New(admin.Config{
 			DB: s.db, Store: s.store, Sessions: s.sessions, PasswordHash: s.cfg.AdminPasswordHash,
-			CSS: s.assets.Manifest["main.css"], JS: s.assets.Manifest["main.js"], ClientIP: s.clientIP,
-			OnError: s.serverError, Resume: s.resume,
+			CSS: s.assets.Manifest["main.css"], JS: s.assets.Manifest["admin.js"], ClientIP: s.clientIP,
+			OnError: s.serverError, Resume: s.resume, Uploads: s.cfg.Uploads,
 		})
 		for _, pat := range []string{"GET /admin", "GET /admin/", "POST /admin/"} {
 			mux.Handle(pat, a)

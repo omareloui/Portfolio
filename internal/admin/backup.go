@@ -48,6 +48,7 @@ func (a *Admin) downloadDB(w http.ResponseWriter, r *http.Request) {
 func (a *Admin) importDB(w http.ResponseWriter, r *http.Request) {
 	fail := func(msg string) { redirectFlash(w, r, "/admin", "err", msg) }
 
+	allowSlowUpload(w)
 	r.Body = http.MaxBytesReader(w, r.Body, maxImport)
 	if err := r.ParseMultipartForm(8 << 20); err != nil {
 		var tooBig *http.MaxBytesError

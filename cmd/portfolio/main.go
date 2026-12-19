@@ -7,6 +7,7 @@
 //
 //	ADDR                 listen address            (default ":8080")
 //	DB_PATH              SQLite file               (default "portfolio.db")
+//	UPLOADS_DIR          admin image uploads       (default "uploads" next to DB_PATH)
 //	ADMIN_PASSWORD_HASH  enables /admin            (from `portfolio hashpw`)
 //	SESSION_KEY          secret for cookies/hashes (≥ 32 chars; random if unset)
 //	TRUST_PROXY          "1" behind a reverse proxy (use X-Forwarded-For)
@@ -25,6 +26,7 @@ import (
 	"net/http"
 	"os"
 	"os/signal"
+	"path/filepath"
 	"strings"
 	"syscall"
 	"time"
@@ -34,6 +36,7 @@ import (
 	"github.com/omareloui/portfolio/internal/content"
 	"github.com/omareloui/portfolio/internal/db"
 	"github.com/omareloui/portfolio/internal/server"
+	"github.com/omareloui/portfolio/internal/uploads"
 )
 
 // commit is set at build time (-ldflags "-X main.commit=<sha>") and served by /health.
@@ -110,7 +113,8 @@ func run() error {
 		key = sum[:]
 	}
 
-	database, err := db.Open(ctx, env("DB_PATH", "portfolio.db"))
+	dbPath := env("DB_PATH", "portfolio.db")
+	database, err := db.Open(ctx, dbPath)
 	if err != nil {
 		return fmt.Errorf("open db: %w", err)
 	}
@@ -129,11 +133,18 @@ func run() error {
 		return errors.New("no built assets embedded; run `go generate ./...` before building")
 	}
 
+	// Uploads live on the same volume as the database.
+	up, err := uploads.New(env("UPLOADS_DIR", filepath.Join(filepath.Dir(dbPath), "uploads")))
+	if err != nil {
+		return fmt.Errorf("uploads dir: %w", err)
+	}
+
 	cfg := server.Config{
 		TrustProxy:        truthy("TRUST_PROXY"),
 		SecureCookies:     truthy("SECURE_COOKIES"),
 		AdminPasswordHash: os.Getenv("ADMIN_PASSWORD_HASH"),
 		Commit:            commit,
+		Uploads:           up,
 	}
 	if cfg.AdminPasswordHash == "" {
 		slog.Info("ADMIN_PASSWORD_HASH not set; /admin is disabled")

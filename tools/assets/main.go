@@ -1,7 +1,7 @@
 // Command assets builds the static front-end into internal/assets/dist:
 //
-//   - bundles + minifies web/css/main.css and web/ts/main.ts with esbuild,
-//     content-hashed under /_assets/
+//   - bundles + minifies web/css/main.css, web/ts/main.ts and the admin-only
+//     web/ts/admin.ts with esbuild, content-hashed under /_assets/
 //   - copies web/public/* verbatim
 //   - writes manifest.json mapping logical names to hashed URLs
 //   - precompresses every text asset to .gz and .br so the server never
@@ -75,7 +75,7 @@ func main() {
 	manifest := map[string]string{}
 
 	res := api.Build(api.BuildOptions{
-		EntryPoints:       []string{"web/css/main.css", "web/ts/main.ts"},
+		EntryPoints:       []string{"web/css/main.css", "web/ts/main.ts", "web/ts/admin.ts"},
 		Bundle:            true,
 		MinifyWhitespace:  true,
 		MinifyIdentifiers: true,
@@ -107,12 +107,10 @@ func main() {
 		absOut, _ := filepath.Abs(outDir)
 		rel, _ := filepath.Rel(absOut, f.Path)
 		url := "/" + filepath.ToSlash(rel)
-		switch filepath.Ext(f.Path) {
-		case ".css":
-			manifest["main.css"] = url
-		case ".js":
-			manifest["main.js"] = url
-		}
+		// "main.<hash>.js" → "main.js"
+		base := filepath.Base(f.Path)
+		name := base[:strings.IndexByte(base, '.')] + filepath.Ext(base)
+		manifest[name] = url
 		log.Printf("bundle  %-40s %6.1f KB", url, float64(len(f.Contents))/1024)
 	}
 

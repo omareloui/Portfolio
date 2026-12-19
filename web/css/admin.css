@@ -278,3 +278,144 @@
   align-items: center;
   gap: 0.5rem;
 }
+
+/* Upload control: a pixel button over the native file input (which stays in
+   the form, focusable and validated), plus the picked files once the admin
+   script lists them. The whole control is a drop target. */
+.upload {
+  position: relative;
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 0.5rem 0.75rem;
+  padding: 0.6rem;
+  border: 1px dashed var(--line-strong);
+  transition:
+    border-color var(--hover-ms) var(--ease),
+    background var(--hover-ms) var(--ease);
+
+  &[data-drag] {
+    border-color: var(--accent);
+    background: var(--accent-soft);
+  }
+
+  &[data-drag] .upload__btn,
+  &:hover .upload__btn {
+    --box-border: var(--accent);
+  }
+}
+
+/* Visually hidden, but kept in the layout so `required` validation bubbles
+   point at the button. */
+.field .upload__input,
+.upload__input {
+  position: absolute;
+  inset-block-end: 0;
+  inset-inline-start: 0.6rem;
+  width: 1px;
+  height: 1px;
+  padding: 0;
+  opacity: 0;
+  pointer-events: none;
+}
+
+.field .upload__btn {
+  /* .field label styles would otherwise win */
+  font: 400 0.75rem/1 var(--font-pixel);
+  letter-spacing: normal;
+  text-transform: none;
+  color: var(--text);
+}
+
+.upload__input:focus-visible + .upload__btn {
+  --box-border: var(--accent);
+  outline: 2px solid var(--accent);
+  outline-offset: 3px;
+}
+
+.upload__btn svg {
+  width: 0.9em;
+  height: 0.9em;
+}
+
+.upload__hint {
+  font: 400 0.75rem/1.2 var(--font-pixel);
+  color: var(--text-faint);
+}
+
+.upload__files {
+  flex-basis: 100%;
+  list-style: none;
+  margin: 0;
+  padding: 0;
+  display: grid;
+  gap: 0.4rem;
+
+  &[hidden] {
+    display: none;
+  }
+}
+
+.upload__file {
+  display: flex;
+  align-items: center;
+  gap: 0.6rem;
+  min-width: 0;
+  font-size: 0.85rem;
+
+  img {
+    --pc: 2px;
+    flex: none;
+    width: 2.5rem;
+    height: 2.5rem;
+    object-fit: cover;
+    background: var(--card-2);
+  }
+}
+
+.upload__file-name {
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+  color: var(--text);
+}
+
+.upload__file-size {
+  flex: none;
+  font: 400 0.72rem/1 var(--font-pixel);
+  color: var(--text-faint);
+}
+
+/* Images a field already points at */
+.upload-thumbs {
+  list-style: none;
+  margin: 0;
+  padding: 0;
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0.5rem;
+}
+
+.upload-thumbs__item {
+  --pc: 3px;
+  width: 4.5rem;
+  height: 4.5rem;
+  background: var(--card-2);
+
+  a,
+  img {
+    display: block;
+    width: 100%;
+    height: 100%;
+  }
+
+  img {
+    object-fit: cover;
+    transition: opacity var(--hover-ms) var(--ease);
+  }
+
+  a:hover img {
+    opacity: 0.75;
+  }
+}

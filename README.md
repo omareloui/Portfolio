@@ -5,7 +5,7 @@ My portfolio website: a single Go binary rendering [templ](https://templ.guide) 
 - Pixel bento layout with GSAP animations (vendored, no CDN)
 - English, Spanish and Egyptian Arabic (RTL), served under `/`, `/es` and `/ar`
 - Home, personal page and guestbook; `/resume` (or `/cv`) proxies the resume PDF
-- Admin at `/admin`: edit content and translations, toggle languages and the personal page, refetch the resume, and download or import the SQLite database
+- Admin at `/admin`: edit content and translations, upload images, toggle languages and the personal page, refetch the resume, and download or import the SQLite database
 
 ## Requirements
 
@@ -51,11 +51,14 @@ Use a different admin password with `make env ADMIN_PASS='something long'`, or h
 | --------------------- | -------------- | -------------------------------------------- |
 | `ADDR`                | `:8080`        | Listen address                               |
 | `DB_PATH`             | `portfolio.db` | SQLite file (`/data/portfolio.db` in Docker) |
+| `UPLOADS_DIR`         | next to DB     | Admin image uploads, served at `/uploads/`   |
 | `ADMIN_PASSWORD_HASH` |                | Enables `/admin` (argon2id from `hashpw`)    |
 | `SESSION_KEY`         | random         | ≥ 32 chars; signs admin cookies              |
 | `TRUST_PROXY`         | off            | Use `X-Forwarded-For` for client IPs         |
 | `SECURE_COOKIES`      | off            | Set when served over HTTPS                   |
 | `LOG_LEVEL`           | `info`         | `debug`, `info`, `warn`, `error`             |
+
+Images uploaded from the admin are stored in `UPLOADS_DIR` (`/data/uploads` in Docker, on the same volume as the database). The `.db` download doesn't include them, so back up that folder too.
 
 ---
 

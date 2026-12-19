@@ -3,12 +3,27 @@ package admin
 import (
 	"strconv"
 
+	"github.com/omareloui/portfolio/internal/content"
 	"github.com/omareloui/portfolio/internal/i18n"
 )
+
+// imageAccept matches what internal/uploads accepts.
+const imageAccept = "image/jpeg,image/png,image/gif,image/webp,image/avif"
+
+// enctype is multipart only for forms with an upload.
+func enctype(fields []Field) string {
+	for _, f := range fields {
+		if f.Kind == Images || f.Kind == Image {
+			return "multipart/form-data"
+		}
+	}
+	return "application/x-www-form-urlencoded"
+}
 
 type Chrome struct {
 	Title string
 	CSS   string
+	JS    string // admin-only enhancements; every form works without it
 }
 
 templ shell(c Chrome) {
@@ -21,6 +36,9 @@ templ shell(c Chrome) {
 			<title>{ c.Title }</title>
 			<link rel="icon" href="/icons/favicon.svg" type="image/svg+xml"/>
 			<link rel="stylesheet" href={ c.CSS }/>
+			if c.JS != "" {
+				<script type="module" src={ c.JS }></script>
+			}
 		</head>
 		<body>
 			{ children... }
@@ -114,7 +132,7 @@ templ Dashboard(c Chrome, counts map[string]int64, msg, kind string) {
 		<form class="admin-form" method="post" action="/admin/backup/import" enctype="multipart/form-data">
 			<div class="field">
 				<label for="f-import">Import database</label>
-				<input id="f-import" name="file" type="file" accept=".db,.sqlite,.sqlite3,application/vnd.sqlite3" required/>
+				@uploadControl("f-import", "file", ".db,.sqlite,.sqlite3,application/vnd.sqlite3", "Choose .db file", false, true)
 				<span class="field__hint">Replaces everything with the uploaded file. The current database is saved next to it first.</span>
 			</div>
 			<div class="field field--check">
@@ -281,7 +299,7 @@ func preview(s string) string {
 
 templ Edit(c Chrome, res *Resource, row Row, msg, kind string) {
 	@adminFrame(c, res.Title, res.Slug, msg, kind) {
-		<form class="admin-form" method="post">
+		<form class="admin-form" method="post" enctype={ enctype(res.Fields) }>
 			if res.Describe != nil && row.ID != "" {
 				<div class="field">
 					<label>{ row.ID }</label>
@@ -322,7 +340,7 @@ templ Settings(c Chrome, vals map[string]string, resume, msg, kind string) {
 				</div>
 			</form>
 		}
-		<form class="admin-form" method="post">
+		<form class="admin-form" method="post" enctype={ enctype(SettingKeys) }>
 			for _, f := range SettingKeys {
 				@field(f, vals)
 			}
@@ -377,6 +395,14 @@ templ input(f Field, name, v string, opt bool, l i18n.Lang) {
 			<textarea id={ "f-" + name } name={ name } rows="4" required?={ !opt } lang={ l.HTMLLang() } dir={ l.Dir() }>{ v }</textarea>
 		case Lines:
 			<textarea id={ "f-" + name } name={ name } rows="8" required?={ !opt } lang={ l.HTMLLang() } dir={ l.Dir() }>{ v }</textarea>
+		case Images:
+			<textarea id={ "f-" + name } name={ name } rows="4" required?={ !opt } dir="ltr">{ v }</textarea>
+			@thumbs(content.Lines(v))
+			@uploadControl("f-"+f.uploadName(), f.uploadName(), imageAccept, "Upload images", true, false)
+		case Image:
+			<input id={ "f-" + name } name={ name } type="text" required?={ !opt } dir="ltr" value={ v }/>
+			@thumbs(content.Lines(v))
+			@uploadControl("f-"+f.uploadName(), f.uploadName(), imageAccept, "Upload image", false, false)
 		case Int:
 			<input id={ "f-" + name } name={ name } type="number" required value={ v }/>
 		case Color:
@@ -392,4 +418,47 @@ templ input(f Field, name, v string, opt bool, l i18n.Lang) {
 		default:
 			<input id={ "f-" + name } name={ name } type="text" required?={ !opt } lang={ l.HTMLLang() } dir={ l.Dir() } value={ v }/>
 	}
+}
+
+// thumbs previews the images a field already points at.
+templ thumbs(srcs []string) {
+	if len(srcs) > 0 {
+		<ul class="upload-thumbs" aria-label="Current images">
+			for _, src := range srcs {
+				<li class="upload-thumbs__item px">
+					<a href={ templ.SafeURL(src) } target="_blank" rel="noopener" title={ src }>
+						<img src={ src } alt="" loading="lazy" decoding="async"/>
+					</a>
+				</li>
+			}
+		</ul>
+	}
+}
+
+// uploadControl is a pixel-styled file picker: the native input stays in the
+// form (focusable, validated) but is visually replaced by a button. The
+// admin script lists the chosen files with previews and adds drag and drop;
+// without it the browser still submits the files.
+templ uploadControl(id, name, accept, label string, multiple, required bool) {
+	<div class="upload" data-upload>
+		<input class="upload__input" id={ id } name={ name } type="file" accept={ accept } multiple?={ multiple } required?={ required }/>
+		<label class="upload__btn btn btn--sm" for={ id }>
+			<svg viewBox="0 0 8 8" aria-hidden="true" shape-rendering="crispEdges" fill="currentColor">
+				<rect x="3" y="0" width="2" height="1"></rect>
+				<rect x="2" y="1" width="4" height="1"></rect>
+				<rect x="1" y="2" width="6" height="1"></rect>
+				<rect x="3" y="3" width="2" height="3"></rect>
+				<rect x="0" y="7" width="8" height="1"></rect>
+			</svg>
+			{ label }
+		</label>
+		<span class="upload__hint" data-upload-hint hidden>
+			if multiple {
+				or drop files here
+			} else {
+				or drop a file here
+			}
+		</span>
+		<ul class="upload__files" data-upload-files hidden></ul>
+	</div>
 }

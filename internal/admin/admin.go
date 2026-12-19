@@ -21,6 +21,7 @@ import (
 	"github.com/omareloui/portfolio/internal/content"
 	"github.com/omareloui/portfolio/internal/db"
 	"github.com/omareloui/portfolio/internal/i18n"
+	"github.com/omareloui/portfolio/internal/uploads"
 )
 
 type Config struct {
@@ -31,7 +32,8 @@ type Config struct {
 	CSS, JS      string
 	ClientIP     func(*http.Request) string
 	OnError      func(http.ResponseWriter, *http.Request, error)
-	Resume       ResumeCache // optional
+	Resume       ResumeCache    // optional
+	Uploads      *uploads.Store // optional; image fields take paths only without it
 }
 
 // ResumeCache is the server's in-memory copy of the resume PDF.
@@ -407,14 +409,14 @@ func parseValue(f Field, raw string) (any, error) {
 		if !colorRe.MatchString(v) {
 			return nil, fmt.Errorf("%s must be a hex color like #e8643c.", f.Label)
 		}
-	case URL:
+	case URL, Image:
 		if v != "" {
 			u, err := url.Parse(v)
 			if err != nil || (u.Scheme != "https" && u.Scheme != "http" && u.Scheme != "mailto" && !strings.HasPrefix(v, "/")) {
 				return nil, fmt.Errorf("%s must be an http(s) URL or a /path.", f.Label)
 			}
 		}
-	case Lines:
+	case Lines, Images:
 		v = strings.Join(content.Lines(v), "\n")
 	case Month:
 		if _, _, ok := i18n.ParseMonth(v); v != "" && !ok {
@@ -450,8 +452,11 @@ func (a *Admin) save(w http.ResponseWriter, r *http.Request) {
 	if res == nil {
 		return
 	}
-	r.Body = http.MaxBytesReader(w, r.Body, 256<<10)
-	if err := r.ParseForm(); err != nil {
+	formMsg, err := readForm(w, r, 256<<10)
+	if r.MultipartForm != nil {
+		defer r.MultipartForm.RemoveAll()
+	}
+	if err != nil {
 		http.Error(w, "bad form", http.StatusBadRequest)
 		return
 	}
@@ -466,12 +471,30 @@ func (a *Admin) save(w http.ResponseWriter, r *http.Request) {
 		})
 	}
 
+	if formMsg != "" { // nothing usable was posted: start over from the saved row
+		redirectFlash(w, r, r.URL.Path, "err", formMsg)
+		return
+	}
 	args, err := parseForm(res, r.PostForm)
 	if err != nil {
 		fail(err.Error())
 		return
 	}
 	cols := res.cols()
+	// Store uploads only once the rest of the form is valid.
+	vals := argMap(res, args)
+	undoUploads, err := a.attachUploads(res.Fields, r, vals)
+	if err != nil {
+		if msg, ok := uploadErr(err); ok {
+			fail(msg)
+			return
+		}
+		a.cfg.OnError(w, r, err)
+		return
+	}
+	for i, c := range cols {
+		args[i] = vals[c]
+	}
 	ctx := r.Context()
 	idStr := r.PathValue("id")
 
@@ -505,6 +528,7 @@ func (a *Admin) save(w http.ResponseWriter, r *http.Request) {
 		}
 	}
 	if err != nil {
+		undoUploads()
 		if strings.Contains(err.Error(), "constraint") {
 			fail("That conflicts with an existing row or breaks a rule: " + err.Error())
 			return
@@ -578,9 +602,16 @@ func (a *Admin) refreshResume(w http.ResponseWriter, r *http.Request) {
 }
 
 func (a *Admin) settingsPost(w http.ResponseWriter, r *http.Request) {
-	r.Body = http.MaxBytesReader(w, r.Body, 64<<10)
-	if err := r.ParseForm(); err != nil {
+	formMsg, err := readForm(w, r, 64<<10)
+	if r.MultipartForm != nil {
+		defer r.MultipartForm.RemoveAll()
+	}
+	if err != nil {
 		http.Error(w, "bad form", http.StatusBadRequest)
+		return
+	}
+	if formMsg != "" {
+		redirectFlash(w, r, "/admin/settings", "err", formMsg)
 		return
 	}
 	fake := &Resource{Fields: SettingKeys}
@@ -596,6 +627,21 @@ func (a *Admin) settingsPost(w http.ResponseWriter, r *http.Request) {
 			return
 		}
 	}
+	undoUploads, err := a.attachUploads(SettingKeys, r, vals)
+	if err != nil {
+		if msg, ok := uploadErr(err); ok {
+			redirectFlash(w, r, "/admin/settings", "err", msg)
+			return
+		}
+		a.cfg.OnError(w, r, err)
+		return
+	}
+	saved := false
+	defer func() {
+		if !saved {
+			undoUploads()
+		}
+	}()
 	ctx := r.Context()
 	tx, err := a.cfg.DB.W.BeginTx(ctx, nil)
 	if err != nil {
@@ -621,6 +667,7 @@ func (a *Admin) settingsPost(w http.ResponseWriter, r *http.Request) {
 		a.cfg.OnError(w, r, err)
 		return
 	}
+	saved = true
 	a.reload(ctx)
 	redirectFlash(w, r, "/admin/settings", "ok", "Saved.")
 }
@@ -632,5 +679,5 @@ func (a *Admin) reload(ctx context.Context) {
 }
 
 func (a *Admin) chrome(title string) Chrome {
-	return Chrome{Title: title + " | Admin", CSS: a.cfg.CSS}
+	return Chrome{Title: title + " | Admin", CSS: a.cfg.CSS, JS: a.cfg.JS}
 }

@@ -11,5 +11,9 @@ internal/assets/dist/*
 *.db-shm
 *.db-wal
 
+# Admin image uploads (live next to the database)
+/uploads/
+/data/uploads/
+
 # Personal Claude Code settings
 .claude/settings.local.json

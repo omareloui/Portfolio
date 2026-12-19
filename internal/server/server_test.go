@@ -4,13 +4,17 @@ import (
 	"bytes"
 	"context"
 	"encoding/json"
+	"image"
+	"image/png"
 	"io"
+	"io/fs"
 	"mime/multipart"
 	"net/http"
 	"net/http/cookiejar"
 	"net/http/httptest"
 	"net/url"
 	"path/filepath"
+	"strconv"
 	"strings"
 	"sync/atomic"
 	"testing"
@@ -22,15 +26,17 @@ import (
 	"github.com/omareloui/portfolio/internal/content"
 	"github.com/omareloui/portfolio/internal/db"
 	"github.com/omareloui/portfolio/internal/i18n"
+	"github.com/omareloui/portfolio/internal/uploads"
 )
 
 const testPassword = "correct-horse-battery"
 
 type env struct {
-	t   *testing.T
-	srv *Server
-	ts  *httptest.Server
-	db  *db.DB
+	t       *testing.T
+	srv     *Server
+	ts      *httptest.Server
+	db      *db.DB
+	uploads *uploads.Store
 }
 
 func newEnv(t *testing.T, resumeURL string) *env {
@@ -59,13 +65,17 @@ func newEnv(t *testing.T, resumeURL string) *env {
 	if err != nil {
 		t.Fatal(err)
 	}
-	s := New(Config{AdminPasswordHash: hash, Commit: "test-sha"}, d, store, as, auth.NewSessions([]byte("0123456789abcdef0123456789abcdef"), false))
+	up, err := uploads.New(filepath.Join(t.TempDir(), "uploads"))
+	if err != nil {
+		t.Fatal(err)
+	}
+	s := New(Config{AdminPasswordHash: hash, Commit: "test-sha", Uploads: up}, d, store, as, auth.NewSessions([]byte("0123456789abcdef0123456789abcdef"), false))
 	if err := s.pages.rebuild(ctx); err != nil {
 		t.Fatal(err)
 	}
 	ts := httptest.NewServer(s.Handler())
 	t.Cleanup(ts.Close)
-	return &env{t: t, srv: s, ts: ts, db: d}
+	return &env{t: t, srv: s, ts: ts, db: d, uploads: up}
 }
 
 // client follows no redirects, keeps cookies, and sends a same-origin Origin.
@@ -736,14 +746,27 @@ func TestResume(t *testing.T) {
 // upload posts a multipart form with one file field.
 func (e *env) upload(c *http.Client, path string, fields map[string]string, file []byte) *http.Response {
 	e.t.Helper()
+	var files map[string][][]byte
+	if file != nil {
+		files = map[string][][]byte{"file": {file}}
+	}
+	res, _ := e.multipart(c, path, fields, files)
+	return res
+}
+
+// multipart posts a multipart form with any number of files per field.
+func (e *env) multipart(c *http.Client, path string, fields map[string]string, files map[string][][]byte) (*http.Response, string) {
+	e.t.Helper()
 	var buf bytes.Buffer
 	mw := multipart.NewWriter(&buf)
 	for k, v := range fields {
 		mw.WriteField(k, v)
 	}
-	if file != nil {
-		fw, _ := mw.CreateFormFile("file", "upload.db")
-		fw.Write(file)
+	for k, fs := range files {
+		for i, f := range fs {
+			fw, _ := mw.CreateFormFile(k, k+"-"+strconv.Itoa(i)+".bin")
+			fw.Write(f)
+		}
 	}
 	mw.Close()
 	req, _ := http.NewRequest("POST", e.ts.URL+path, &buf)
@@ -753,9 +776,123 @@ func (e *env) upload(c *http.Client, path string, fields map[string]string, file
 	if err != nil {
 		e.t.Fatal(err)
 	}
-	io.Copy(io.Discard, res.Body)
+	b, _ := io.ReadAll(res.Body)
 	res.Body.Close()
-	return res
+	return res, string(b)
+}
+
+// testPNG is a valid PNG, w pixels wide (different widths, different files).
+func testPNG(t *testing.T, w int) []byte {
+	t.Helper()
+	var buf bytes.Buffer
+	if err := png.Encode(&buf, image.NewRGBA(image.Rect(0, 0, w, 1))); err != nil {
+		t.Fatal(err)
+	}
+	return buf.Bytes()
+}
+
+func TestAdminImageUploads(t *testing.T) {
+	e := newEnv(t, "")
+	c := e.client()
+	project := map[string]string{"pos": "1", "title": "Alsun", "tone": "#e8643c", "images": "/images/projects/alsun/01.webp"}
+
+	if res, _ := e.multipart(c, "/admin/projects/1", project, map[string][][]byte{"upload-images": {testPNG(t, 1)}}); res.Header.Get("Location") != "/admin/login" {
+		t.Fatal("unauthenticated upload should redirect to login")
+	}
+	e.do(c, "POST", "/admin/login", url.Values{"password": {testPassword}}, nil)
+
+	for _, p := range []string{"/admin/projects/1", "/admin/shelf/new", "/admin/settings", "/admin"} {
+		_, page := e.do(c, "GET", p, nil, nil)
+		if !strings.Contains(page, `class="upload"`) || !strings.Contains(page, "/_assets/admin.") {
+			t.Errorf("%s should have the upload control and the admin script", p)
+		}
+	}
+	if _, page := e.do(c, "GET", "/admin/now/1", nil, nil); strings.Contains(page, "multipart/form-data") {
+		t.Error("forms without uploads should stay url-encoded")
+	}
+
+	images := func() []string {
+		var v string
+		if err := e.db.R.QueryRow(`SELECT images FROM projects WHERE id = 1`).Scan(&v); err != nil {
+			t.Fatal(err)
+		}
+		return strings.Split(v, "\n")
+	}
+	countFiles := func() int {
+		n := 0
+		filepath.WalkDir(e.uploads.Dir, func(_ string, d fs.DirEntry, _ error) error {
+			if d != nil && !d.IsDir() {
+				n++
+			}
+			return nil
+		})
+		return n
+	}
+
+	// A non-image is rejected before anything is stored or saved.
+	res, body := e.multipart(c, "/admin/projects/1", project, map[string][][]byte{"upload-images": {testPNG(t, 1), []byte("<svg></svg>")}})
+	if res.StatusCode != http.StatusUnprocessableEntity || !strings.Contains(body, "Upload rejected") {
+		t.Fatalf("bad upload: status %d", res.StatusCode)
+	}
+	if got := images(); len(got) != 7 {
+		t.Errorf("rejected upload must not change images, got %v", got)
+	}
+
+	// An invalid form stores no files.
+	bad := map[string]string{"pos": "1", "title": "Alsun", "tone": "nope"}
+	if res, _ := e.multipart(c, "/admin/projects/1", bad, map[string][][]byte{"upload-images": {testPNG(t, 9)}}); res.StatusCode != http.StatusUnprocessableEntity {
+		t.Fatalf("invalid form: status %d", res.StatusCode)
+	}
+
+	res, _ = e.multipart(c, "/admin/projects/1", project, map[string][][]byte{"upload-images": {testPNG(t, 2), testPNG(t, 3)}})
+	if !strings.Contains(res.Header.Get("Location"), "ok=") {
+		t.Fatalf("upload save: %d %q", res.StatusCode, res.Header.Get("Location"))
+	}
+	got := images()
+	if len(got) != 3 || got[0] != "/images/projects/alsun/01.webp" ||
+		!strings.HasPrefix(got[1], "/uploads/projects/") || !strings.HasSuffix(got[2], ".png") || got[1] == got[2] {
+		t.Fatalf("images after upload = %v", got)
+	}
+	if n := countFiles(); n != 2 {
+		t.Errorf("want 2 stored files (rejected and invalid posts store none), got %d", n)
+	}
+	res, img := e.do(e.client(), "GET", got[1], nil, nil)
+	if res.StatusCode != 200 || res.Header.Get("Content-Type") != "image/png" || !bytes.Equal([]byte(img), testPNG(t, 2)) {
+		t.Fatalf("serve upload: %d %s", res.StatusCode, res.Header.Get("Content-Type"))
+	}
+	if _, home := e.do(e.client(), "GET", "/", nil, nil); !strings.Contains(home, got[1]) {
+		t.Error("the home page should show the uploaded screenshot")
+	}
+
+	// A single-image field takes one upload, replacing what was there.
+	shelf := map[string]string{"pos": "1", "kind": "book", "title": "Dune", "cover": "/images/shelf/old.webp"}
+	res, _ = e.multipart(c, "/admin/shelf/new", shelf, map[string][][]byte{"upload-cover": {testPNG(t, 4)}})
+	if !strings.Contains(res.Header.Get("Location"), "ok=") {
+		t.Fatalf("shelf save: %d", res.StatusCode)
+	}
+	var cover string
+	e.db.R.QueryRow(`SELECT cover FROM favorites WHERE title = 'Dune'`).Scan(&cover)
+	if !strings.HasPrefix(cover, "/uploads/shelf/") {
+		t.Errorf("cover = %q", cover)
+	}
+
+	// Settings: tinkering photos.
+	settings := map[string]string{
+		"now_updated": "2026-12", "city": "Cairo", "country": "Egypt", "time_zone": "Africa/Cairo", "job_title": "Engineer",
+	}
+	res, _ = e.multipart(c, "/admin/settings", settings, map[string][][]byte{"upload-tinker_images": {testPNG(t, 5)}})
+	if !strings.Contains(res.Header.Get("Location"), "ok=") {
+		t.Fatalf("settings save: %d %q", res.StatusCode, res.Header.Get("Location"))
+	}
+	var tinker string
+	e.db.R.QueryRow(`SELECT value FROM settings WHERE key = 'tinker_images'`).Scan(&tinker)
+	if !strings.HasPrefix(tinker, "/uploads/tinker/") {
+		t.Errorf("tinker_images = %q", tinker)
+	}
+	res, _ = e.multipart(c, "/admin/settings", settings, map[string][][]byte{"upload-tinker_images": {[]byte("nope")}})
+	if !strings.Contains(res.Header.Get("Location"), "err=") {
+		t.Errorf("bad settings upload should fail, got %q", res.Header.Get("Location"))
+	}
 }
 
 func TestAdminBackup(t *testing.T) {
