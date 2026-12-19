@@ -350,6 +350,60 @@ func TestAdmin(t *testing.T) {
 	}
 }
 
+func TestPersonalDisabled(t *testing.T) {
+	e := newEnv(t, "")
+	c := e.client()
+	if res, _ := e.do(c, "POST", "/admin/login", url.Values{"password": {testPassword}}, nil); res.Header.Get("Location") != "/admin" {
+		t.Fatal("login failed")
+	}
+
+	// Post the settings form as-is, with the checkbox on or off.
+	setDisabled := func(on bool) {
+		t.Helper()
+		form := url.Values{}
+		rows, err := e.db.RQ.ListSettings(context.Background())
+		if err != nil {
+			t.Fatal(err)
+		}
+		for _, kv := range rows {
+			form.Set(kv.Key, kv.Value)
+		}
+		form.Del("personal_disabled")
+		if on {
+			form.Set("personal_disabled", "1")
+		}
+		res, _ := e.do(c, "POST", "/admin/settings", form, nil)
+		if loc := res.Header.Get("Location"); !strings.Contains(loc, "ok=") {
+			t.Fatalf("save settings: %d %s", res.StatusCode, loc)
+		}
+	}
+
+	setDisabled(true)
+	for _, p := range []string{"/personal", "/personal/"} {
+		res, body := e.do(c, "GET", p, nil, nil)
+		if res.StatusCode != 404 || !strings.Contains(body, "wandered off") {
+			t.Errorf("%s: want 404 page, got %d", p, res.StatusCode)
+		}
+	}
+	if _, home := e.do(c, "GET", "/", nil, nil); strings.Contains(home, `href="/personal"`) {
+		t.Error("home still links to /personal")
+	}
+	if _, sm := e.do(c, "GET", "/sitemap.xml", nil, nil); strings.Contains(sm, "/personal") {
+		t.Error("sitemap still lists /personal")
+	}
+
+	setDisabled(false)
+	if res, _ := e.do(c, "GET", "/personal", nil, nil); res.StatusCode != 200 {
+		t.Errorf("re-enabled /personal: %d", res.StatusCode)
+	}
+	if _, home := e.do(c, "GET", "/", nil, nil); !strings.Contains(home, `href="/personal"`) {
+		t.Error("home lost its /personal link after re-enabling")
+	}
+	if _, sm := e.do(c, "GET", "/sitemap.xml", nil, nil); !strings.Contains(sm, "/personal") {
+		t.Error("sitemap lost /personal after re-enabling")
+	}
+}
+
 func TestResume(t *testing.T) {
 	pdf := "%PDF-1.7 fake resume " + strings.Repeat("x", 2048)
 	var served atomic.Value

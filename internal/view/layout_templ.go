@@ -93,7 +93,7 @@ func Layout(p Page, s *content.Snapshot) templ.Component {
 				return templ_7745c5c3_Err
 			}
 		}
-		templ_7745c5c3_Err = header(p.Path).Render(ctx, templ_7745c5c3_Buffer)
+		templ_7745c5c3_Err = header(p.Path, s.Settings.PersonalDisabled).Render(ctx, templ_7745c5c3_Buffer)
 		if templ_7745c5c3_Err != nil {
 			return templ_7745c5c3_Err
 		}
@@ -417,7 +417,7 @@ func gtag() templ.Component {
 	})
 }
 
-func header(path string) templ.Component {
+func header(path string, personalDisabled bool) templ.Component {
 	return templruntime.GeneratedTemplate(func(templ_7745c5c3_Input templruntime.GeneratedComponentInput) (templ_7745c5c3_Err error) {
 		templ_7745c5c3_W, ctx := templ_7745c5c3_Input.Writer, templ_7745c5c3_Input.Context
 		if templ_7745c5c3_CtxErr := ctx.Err(); templ_7745c5c3_CtxErr != nil {
@@ -446,32 +446,47 @@ func header(path string) templ.Component {
 		if templ_7745c5c3_Err != nil {
 			return templ_7745c5c3_Err
 		}
-		templ_7745c5c3_Err = templruntime.WriteString(templ_7745c5c3_Buffer, 34, "</span> <span class=\"nav__name\" data-scramble>omareloui</span></a><div class=\"nav__modes\" role=\"list\">")
+		templ_7745c5c3_Err = templruntime.WriteString(templ_7745c5c3_Buffer, 34, "</span> <span class=\"nav__name\" data-scramble>omareloui</span></a> ")
 		if templ_7745c5c3_Err != nil {
 			return templ_7745c5c3_Err
 		}
-		templ_7745c5c3_Err = modeLink(path, "/", "Professional", "Pro").Render(ctx, templ_7745c5c3_Buffer)
-		if templ_7745c5c3_Err != nil {
-			return templ_7745c5c3_Err
+		if personalDisabled {
+			templ_7745c5c3_Err = templruntime.WriteString(templ_7745c5c3_Buffer, 35, "<span aria-hidden=\"true\"></span>")
+			if templ_7745c5c3_Err != nil {
+				return templ_7745c5c3_Err
+			}
+		} else {
+			templ_7745c5c3_Err = templruntime.WriteString(templ_7745c5c3_Buffer, 36, "<div class=\"nav__modes\" role=\"list\">")
+			if templ_7745c5c3_Err != nil {
+				return templ_7745c5c3_Err
+			}
+			templ_7745c5c3_Err = modeLink(path, "/", "Professional", "Pro").Render(ctx, templ_7745c5c3_Buffer)
+			if templ_7745c5c3_Err != nil {
+				return templ_7745c5c3_Err
+			}
+			templ_7745c5c3_Err = modeLink(path, "/personal", "Personal", "Personal").Render(ctx, templ_7745c5c3_Buffer)
+			if templ_7745c5c3_Err != nil {
+				return templ_7745c5c3_Err
+			}
+			templ_7745c5c3_Err = templruntime.WriteString(templ_7745c5c3_Buffer, 37, "</div>")
+			if templ_7745c5c3_Err != nil {
+				return templ_7745c5c3_Err
+			}
 		}
-		templ_7745c5c3_Err = modeLink(path, "/personal", "Personal", "Personal").Render(ctx, templ_7745c5c3_Buffer)
-		if templ_7745c5c3_Err != nil {
-			return templ_7745c5c3_Err
-		}
-		templ_7745c5c3_Err = templruntime.WriteString(templ_7745c5c3_Buffer, 35, "</div><div class=\"nav__end\"><a href=\"/guestbook\" class=\"nav__link\" aria-current=\"")
+		templ_7745c5c3_Err = templruntime.WriteString(templ_7745c5c3_Buffer, 38, "<div class=\"nav__end\"><a href=\"/guestbook\" class=\"nav__link\" aria-current=\"")
 		if templ_7745c5c3_Err != nil {
 			return templ_7745c5c3_Err
 		}
 		var templ_7745c5c3_Var20 string
 		templ_7745c5c3_Var20, templ_7745c5c3_Err = templ.ResolveAttributeValue(ariaCurrent(path, "/guestbook"))
 		if templ_7745c5c3_Err != nil {
-			return templ.Error{Err: templ_7745c5c3_Err, FileName: `internal/view/layout.templ`, Line: 134, Col: 89}
+			return templ.Error{Err: templ_7745c5c3_Err, FileName: `internal/view/layout.templ`, Line: 138, Col: 89}
 		}
 		_, templ_7745c5c3_Err = templ_7745c5c3_Buffer.WriteString(templ_7745c5c3_Var20)
 		if templ_7745c5c3_Err != nil {
 			return templ_7745c5c3_Err
 		}
-		templ_7745c5c3_Err = templruntime.WriteString(templ_7745c5c3_Buffer, 36, "\"><span data-scramble>Guestbook</span></a> <a href=\"/resume\" target=\"_blank\" rel=\"noopener\" class=\"nav__link nav__resume\"><span data-scramble>Resume</span> ↗</a></div></nav></header>")
+		templ_7745c5c3_Err = templruntime.WriteString(templ_7745c5c3_Buffer, 39, "\"><span data-scramble>Guestbook</span></a> <a href=\"/resume\" target=\"_blank\" rel=\"noopener\" class=\"nav__link nav__resume\"><span data-scramble>Resume</span> ↗</a></div></nav></header>")
 		if templ_7745c5c3_Err != nil {
 			return templ_7745c5c3_Err
 		}
@@ -500,59 +515,59 @@ func modeLink(path, href, long, short string) templ.Component {
 			templ_7745c5c3_Var21 = templ.NopComponent
 		}
 		ctx = templ.ClearChildren(ctx)
-		templ_7745c5c3_Err = templruntime.WriteString(templ_7745c5c3_Buffer, 37, "<a role=\"listitem\" href=\"")
+		templ_7745c5c3_Err = templruntime.WriteString(templ_7745c5c3_Buffer, 40, "<a role=\"listitem\" href=\"")
 		if templ_7745c5c3_Err != nil {
 			return templ_7745c5c3_Err
 		}
 		var templ_7745c5c3_Var22 templ.SafeURL
 		templ_7745c5c3_Var22, templ_7745c5c3_Err = templ.JoinURLErrs(templ.SafeURL(href))
 		if templ_7745c5c3_Err != nil {
-			return templ.Error{Err: templ_7745c5c3_Err, FileName: `internal/view/layout.templ`, Line: 146, Col: 46}
+			return templ.Error{Err: templ_7745c5c3_Err, FileName: `internal/view/layout.templ`, Line: 150, Col: 46}
 		}
 		_, templ_7745c5c3_Err = templ_7745c5c3_Buffer.WriteString(templ.EscapeString(templ_7745c5c3_Var22))
 		if templ_7745c5c3_Err != nil {
 			return templ_7745c5c3_Err
 		}
-		templ_7745c5c3_Err = templruntime.WriteString(templ_7745c5c3_Buffer, 38, "\" aria-current=\"")
+		templ_7745c5c3_Err = templruntime.WriteString(templ_7745c5c3_Buffer, 41, "\" aria-current=\"")
 		if templ_7745c5c3_Err != nil {
 			return templ_7745c5c3_Err
 		}
 		var templ_7745c5c3_Var23 string
 		templ_7745c5c3_Var23, templ_7745c5c3_Err = templ.ResolveAttributeValue(ariaCurrent(path, href))
 		if templ_7745c5c3_Err != nil {
-			return templ.Error{Err: templ_7745c5c3_Err, FileName: `internal/view/layout.templ`, Line: 146, Col: 87}
+			return templ.Error{Err: templ_7745c5c3_Err, FileName: `internal/view/layout.templ`, Line: 150, Col: 87}
 		}
 		_, templ_7745c5c3_Err = templ_7745c5c3_Buffer.WriteString(templ_7745c5c3_Var23)
 		if templ_7745c5c3_Err != nil {
 			return templ_7745c5c3_Err
 		}
-		templ_7745c5c3_Err = templruntime.WriteString(templ_7745c5c3_Buffer, 39, "\"><span class=\"nav__long\">")
+		templ_7745c5c3_Err = templruntime.WriteString(templ_7745c5c3_Buffer, 42, "\"><span class=\"nav__long\">")
 		if templ_7745c5c3_Err != nil {
 			return templ_7745c5c3_Err
 		}
 		var templ_7745c5c3_Var24 string
 		templ_7745c5c3_Var24, templ_7745c5c3_Err = templ.JoinStringErrs(long)
 		if templ_7745c5c3_Err != nil {
-			return templ.Error{Err: templ_7745c5c3_Err, FileName: `internal/view/layout.templ`, Line: 147, Col: 32}
+			return templ.Error{Err: templ_7745c5c3_Err, FileName: `internal/view/layout.templ`, Line: 151, Col: 32}
 		}
 		_, templ_7745c5c3_Err = templ_7745c5c3_Buffer.WriteString(templ.EscapeString(templ_7745c5c3_Var24))
 		if templ_7745c5c3_Err != nil {
 			return templ_7745c5c3_Err
 		}
-		templ_7745c5c3_Err = templruntime.WriteString(templ_7745c5c3_Buffer, 40, "</span> <span class=\"nav__short\" aria-hidden=\"true\">")
+		templ_7745c5c3_Err = templruntime.WriteString(templ_7745c5c3_Buffer, 43, "</span> <span class=\"nav__short\" aria-hidden=\"true\">")
 		if templ_7745c5c3_Err != nil {
 			return templ_7745c5c3_Err
 		}
 		var templ_7745c5c3_Var25 string
 		templ_7745c5c3_Var25, templ_7745c5c3_Err = templ.JoinStringErrs(short)
 		if templ_7745c5c3_Err != nil {
-			return templ.Error{Err: templ_7745c5c3_Err, FileName: `internal/view/layout.templ`, Line: 148, Col: 53}
+			return templ.Error{Err: templ_7745c5c3_Err, FileName: `internal/view/layout.templ`, Line: 152, Col: 53}
 		}
 		_, templ_7745c5c3_Err = templ_7745c5c3_Buffer.WriteString(templ.EscapeString(templ_7745c5c3_Var25))
 		if templ_7745c5c3_Err != nil {
 			return templ_7745c5c3_Err
 		}
-		templ_7745c5c3_Err = templruntime.WriteString(templ_7745c5c3_Buffer, 41, "</span></a>")
+		templ_7745c5c3_Err = templruntime.WriteString(templ_7745c5c3_Buffer, 44, "</span></a>")
 		if templ_7745c5c3_Err != nil {
 			return templ_7745c5c3_Err
 		}
@@ -581,33 +596,33 @@ func footer(year int) templ.Component {
 			templ_7745c5c3_Var26 = templ.NopComponent
 		}
 		ctx = templ.ClearChildren(ctx)
-		templ_7745c5c3_Err = templruntime.WriteString(templ_7745c5c3_Buffer, 42, "<footer class=\"site-footer\"><div class=\"site-footer__inner\"><p>© ")
+		templ_7745c5c3_Err = templruntime.WriteString(templ_7745c5c3_Buffer, 45, "<footer class=\"site-footer\"><div class=\"site-footer__inner\"><p>© ")
 		if templ_7745c5c3_Err != nil {
 			return templ_7745c5c3_Err
 		}
 		var templ_7745c5c3_Var27 string
 		templ_7745c5c3_Var27, templ_7745c5c3_Err = templ.JoinStringErrs(strconv.Itoa(year))
 		if templ_7745c5c3_Err != nil {
-			return templ.Error{Err: templ_7745c5c3_Err, FileName: `internal/view/layout.templ`, Line: 155, Col: 29}
+			return templ.Error{Err: templ_7745c5c3_Err, FileName: `internal/view/layout.templ`, Line: 159, Col: 29}
 		}
 		_, templ_7745c5c3_Err = templ_7745c5c3_Buffer.WriteString(templ.EscapeString(templ_7745c5c3_Var27))
 		if templ_7745c5c3_Err != nil {
 			return templ_7745c5c3_Err
 		}
-		templ_7745c5c3_Err = templruntime.WriteString(templ_7745c5c3_Buffer, 43, " Omar Eloui</p><nav class=\"site-footer__links\" aria-label=\"Footer\"><a href=\"/guestbook\">Guestbook</a> <a href=\"")
+		templ_7745c5c3_Err = templruntime.WriteString(templ_7745c5c3_Buffer, 46, " Omar Eloui</p><nav class=\"site-footer__links\" aria-label=\"Footer\"><a href=\"/guestbook\">Guestbook</a> <a href=\"")
 		if templ_7745c5c3_Err != nil {
 			return templ_7745c5c3_Err
 		}
 		var templ_7745c5c3_Var28 templ.SafeURL
 		templ_7745c5c3_Var28, templ_7745c5c3_Err = templ.JoinURLErrs(templ.SafeURL(content.LinksURL("portfolio-gh")))
 		if templ_7745c5c3_Err != nil {
-			return templ.Error{Err: templ_7745c5c3_Err, FileName: `internal/view/layout.templ`, Line: 158, Col: 61}
+			return templ.Error{Err: templ_7745c5c3_Err, FileName: `internal/view/layout.templ`, Line: 162, Col: 61}
 		}
 		_, templ_7745c5c3_Err = templ_7745c5c3_Buffer.WriteString(templ.EscapeString(templ_7745c5c3_Var28))
 		if templ_7745c5c3_Err != nil {
 			return templ_7745c5c3_Err
 		}
-		templ_7745c5c3_Err = templruntime.WriteString(templ_7745c5c3_Buffer, 44, "\" target=\"_blank\" rel=\"noopener\">Source ↗</a></nav></div></footer>")
+		templ_7745c5c3_Err = templruntime.WriteString(templ_7745c5c3_Buffer, 47, "\" target=\"_blank\" rel=\"noopener\">Source ↗</a></nav></div></footer>")
 		if templ_7745c5c3_Err != nil {
 			return templ_7745c5c3_Err
 		}
@@ -636,7 +651,7 @@ func logo() templ.Component {
 			templ_7745c5c3_Var29 = templ.NopComponent
 		}
 		ctx = templ.ClearChildren(ctx)
-		templ_7745c5c3_Err = templruntime.WriteString(templ_7745c5c3_Buffer, 45, "<svg viewBox=\"0 0 78 45\" class=\"logo\" aria-hidden=\"true\"><path fill=\"var(--text)\" d=\"M18.907 26.7372H29.659C30.5767 31.9431 33.1738 36.711 37.1041 40.4174C33.2257 43.2984 28.3778 45 23.1143 45C10.3538 45 0 34.9251 0 22.4916C0 10.058 10.3538 0 23.1143 0C28.3778 0 33.2084 1.70161 37.1041 4.58255C33.1565 8.28903 30.5767 13.0569 29.659 18.2628H18.907V26.7372Z\"></path> <path fill=\"var(--text)\" d=\"M45.8304 26.7372C45.311 29.3991 44.3068 31.8757 42.9216 34.1164C40.8613 32.1116 39.3376 29.5844 38.5585 26.7372H45.8304Z\"></path> <path fill=\"var(--text)\" d=\"M45.8304 18.2628H38.5585C39.3376 15.4156 40.8613 12.8884 42.9216 10.8836C44.3068 13.1075 45.311 15.6009 45.8304 18.2628Z\"></path> <path fill=\"var(--text)\" d=\"M78 22.4916C78 10.0749 67.6462 0 54.8857 0C42.7485 0 32.7929 9.09772 31.8406 20.6552H21.3829V24.328H31.8406C32.7929 35.9023 42.7485 44.9832 54.8857 44.9832C65.707 44.9832 74.7796 37.7555 77.3074 28.0007H73.3771C70.9532 35.7001 63.5947 41.3104 54.8684 41.3104C44.8262 41.3104 36.5674 33.8637 35.6151 24.328H77.9134C77.9654 23.7383 78 23.1149 78 22.4916ZM35.6151 20.6552C36.5674 11.1194 44.8262 3.67278 54.8857 3.67278C64.9452 3.67278 73.1867 11.1194 74.139 20.6552H35.6151Z\"></path></svg>")
+		templ_7745c5c3_Err = templruntime.WriteString(templ_7745c5c3_Buffer, 48, "<svg viewBox=\"0 0 78 45\" class=\"logo\" aria-hidden=\"true\"><path fill=\"var(--text)\" d=\"M18.907 26.7372H29.659C30.5767 31.9431 33.1738 36.711 37.1041 40.4174C33.2257 43.2984 28.3778 45 23.1143 45C10.3538 45 0 34.9251 0 22.4916C0 10.058 10.3538 0 23.1143 0C28.3778 0 33.2084 1.70161 37.1041 4.58255C33.1565 8.28903 30.5767 13.0569 29.659 18.2628H18.907V26.7372Z\"></path> <path fill=\"var(--text)\" d=\"M45.8304 26.7372C45.311 29.3991 44.3068 31.8757 42.9216 34.1164C40.8613 32.1116 39.3376 29.5844 38.5585 26.7372H45.8304Z\"></path> <path fill=\"var(--text)\" d=\"M45.8304 18.2628H38.5585C39.3376 15.4156 40.8613 12.8884 42.9216 10.8836C44.3068 13.1075 45.311 15.6009 45.8304 18.2628Z\"></path> <path fill=\"var(--text)\" d=\"M78 22.4916C78 10.0749 67.6462 0 54.8857 0C42.7485 0 32.7929 9.09772 31.8406 20.6552H21.3829V24.328H31.8406C32.7929 35.9023 42.7485 44.9832 54.8857 44.9832C65.707 44.9832 74.7796 37.7555 77.3074 28.0007H73.3771C70.9532 35.7001 63.5947 41.3104 54.8684 41.3104C44.8262 41.3104 36.5674 33.8637 35.6151 24.328H77.9134C77.9654 23.7383 78 23.1149 78 22.4916ZM35.6151 20.6552C36.5674 11.1194 44.8262 3.67278 54.8857 3.67278C64.9452 3.67278 73.1867 11.1194 74.139 20.6552H35.6151Z\"></path></svg>")
 		if templ_7745c5c3_Err != nil {
 			return templ_7745c5c3_Err
 		}
@@ -665,7 +680,7 @@ func gallery() templ.Component {
 			templ_7745c5c3_Var30 = templ.NopComponent
 		}
 		ctx = templ.ClearChildren(ctx)
-		templ_7745c5c3_Err = templruntime.WriteString(templ_7745c5c3_Buffer, 46, "<div class=\"gallery\" data-is-open=\"false\"><div class=\"container\"><div class=\"gallery__image\"></div><div class=\"buttons\"><button class=\"buttons__prev\" tabindex=\"-1\" type=\"button\" aria-label=\"previous image\"><svg fill=\"none\" stroke=\"currentColor\" stroke-linecap=\"round\" stroke-linejoin=\"round\" stroke-width=\"2\" viewBox=\"0 0 24 24\" height=\"24\" width=\"24\"><polyline points=\"15 18 9 12 15 6\"></polyline></svg></button> <button class=\"buttons__next\" tabindex=\"-1\" type=\"button\" aria-label=\"next image\"><svg fill=\"none\" stroke=\"currentColor\" stroke-linecap=\"round\" stroke-linejoin=\"round\" stroke-width=\"2\" viewBox=\"0 0 24 24\" height=\"24\" width=\"24\" style=\"rotate: 180deg\"><polyline points=\"15 18 9 12 15 6\"></polyline></svg></button> <button class=\"buttons__close\" tabindex=\"-1\" type=\"button\" aria-label=\"close gallery\"><svg viewBox=\"0 0 20 19.84\" stroke=\"currentColor\"><path d=\"M10.17,10l3.89-3.89a.37.37,0,1,0-.53-.53L9.64,9.43,5.75,5.54a.37.37,0,1,0-.53.53L9.11,10,5.22,13.85a.37.37,0,0,0,0,.53.34.34,0,0,0,.26.11.36.36,0,0,0,.27-.11l3.89-3.89,3.89,3.89a.34.34,0,0,0,.26.11.35.35,0,0,0,.27-.11.37.37,0,0,0,0-.53Z\"></path></svg></button></div><div class=\"gallery__state\"><span class=\"current\"></span>/<span class=\"total\"></span></div></div></div>")
+		templ_7745c5c3_Err = templruntime.WriteString(templ_7745c5c3_Buffer, 49, "<div class=\"gallery\" data-is-open=\"false\"><div class=\"container\"><div class=\"gallery__image\"></div><div class=\"buttons\"><button class=\"buttons__prev\" tabindex=\"-1\" type=\"button\" aria-label=\"previous image\"><svg fill=\"none\" stroke=\"currentColor\" stroke-linecap=\"round\" stroke-linejoin=\"round\" stroke-width=\"2\" viewBox=\"0 0 24 24\" height=\"24\" width=\"24\"><polyline points=\"15 18 9 12 15 6\"></polyline></svg></button> <button class=\"buttons__next\" tabindex=\"-1\" type=\"button\" aria-label=\"next image\"><svg fill=\"none\" stroke=\"currentColor\" stroke-linecap=\"round\" stroke-linejoin=\"round\" stroke-width=\"2\" viewBox=\"0 0 24 24\" height=\"24\" width=\"24\" style=\"rotate: 180deg\"><polyline points=\"15 18 9 12 15 6\"></polyline></svg></button> <button class=\"buttons__close\" tabindex=\"-1\" type=\"button\" aria-label=\"close gallery\"><svg viewBox=\"0 0 20 19.84\" stroke=\"currentColor\"><path d=\"M10.17,10l3.89-3.89a.37.37,0,1,0-.53-.53L9.64,9.43,5.75,5.54a.37.37,0,1,0-.53.53L9.11,10,5.22,13.85a.37.37,0,0,0,0,.53.34.34,0,0,0,.26.11.36.36,0,0,0,.27-.11l3.89-3.89,3.89,3.89a.34.34,0,0,0,.26.11.35.35,0,0,0,.27-.11.37.37,0,0,0,0-.53Z\"></path></svg></button></div><div class=\"gallery__state\"><span class=\"current\"></span>/<span class=\"total\"></span></div></div></div>")
 		if templ_7745c5c3_Err != nil {
 			return templ_7745c5c3_Err
 		}

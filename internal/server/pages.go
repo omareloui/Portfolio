@@ -101,6 +101,9 @@ func (pc *pageCache) rebuildLocked(ctx context.Context) error {
 	return nil
 }
 
+// ready reports whether the first render has finished.
+func (pc *pageCache) ready() bool { return pc.cur.Load() != nil }
+
 func (pc *pageCache) get(path string) *renderedPage {
 	set := pc.cur.Load()
 	if set == nil {
@@ -186,9 +189,12 @@ func (s *Server) pageComponents(snap *content.Snapshot, year int) map[string]tem
 	gb.Title = "Guestbook | Omar Eloui"
 	gb.Description = "Leave a note on Omar Eloui's guestbook — say hi, share a tip, or just prove you were here."
 
-	return map[string]templ.Component{
+	pages := map[string]templ.Component{
 		"/":          view.Home(home, snap, view.HomeExtra{ResumeLabel: s.resume.label()}),
-		"/personal":  view.Personal(personal, snap),
 		"/guestbook": view.Guestbook(gb, snap),
 	}
+	if !snap.Settings.PersonalDisabled {
+		pages["/personal"] = view.Personal(personal, snap)
+	}
+	return pages
 }

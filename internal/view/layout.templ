@@ -33,7 +33,7 @@ templ Layout(p Page, s *content.Snapshot) {
 			if p.Gallery {
 				@gallery()
 			}
-			@header(p.Path)
+			@header(p.Path, s.Settings.PersonalDisabled)
 			<main id="content">
 				{ children... }
 			</main>
@@ -117,7 +117,7 @@ templ gtag() {
 	</script>
 }
 
-templ header(path string) {
+templ header(path string, personalDisabled bool) {
 	<header class="site-header">
 		<nav class="nav" aria-label="Main">
 			<a class="nav__brand" href="/" aria-label="Omar Eloui, home">
@@ -126,10 +126,14 @@ templ header(path string) {
 				</span>
 				<span class="nav__name" data-scramble>omareloui</span>
 			</a>
-			<div class="nav__modes" role="list">
-				@modeLink(path, "/", "Professional", "Pro")
-				@modeLink(path, "/personal", "Personal", "Personal")
-			</div>
+			if personalDisabled {
+				<span aria-hidden="true"></span>
+			} else {
+				<div class="nav__modes" role="list">
+					@modeLink(path, "/", "Professional", "Pro")
+					@modeLink(path, "/personal", "Personal", "Personal")
+				</div>
+			}
 			<div class="nav__end">
 				<a href="/guestbook" class="nav__link" aria-current={ ariaCurrent(path, "/guestbook") }>
 					<span data-scramble>Guestbook</span>

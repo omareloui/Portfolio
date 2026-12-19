@@ -24,6 +24,8 @@ type Settings struct {
 	ContactEmail string
 	Phone        string
 	JobTitle     string
+	// PersonalDisabled takes /personal offline and hides links to it.
+	PersonalDisabled bool
 }
 
 type Link struct {
@@ -172,6 +174,8 @@ func Load(ctx context.Context, q *db.Queries) (*Snapshot, error) {
 			s.Settings.Phone = kv.Value
 		case "job_title":
 			s.Settings.JobTitle = kv.Value
+		case "personal_disabled":
+			s.Settings.PersonalDisabled = kv.Value == "1"
 		}
 	}
 	if s.Settings.TimeZone == "" {

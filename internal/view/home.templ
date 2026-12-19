@@ -30,7 +30,12 @@ templ Home(p Page, s *content.Snapshot, x HomeExtra) {
 					ties it all together. Currently at <a href="https://www.pwc.com" target="_blank" rel="noopener">PwC</a>,
 					previously <a href="https://www.orangecyberdefense.com" target="_blank" rel="noopener">Orange Cyberdefense</a> and
 					a bank's worth of Go microservices. I started out studying languages, fell for code in 2017, and never left. Off
-					the clock I <a href="/personal">stitch leather and rice Linux</a>.
+					the clock I
+					if s.Settings.PersonalDisabled {
+						stitch leather and rice Linux.
+					} else {
+						<a href="/personal">stitch leather and rice Linux</a>.
+					}
 				</p>
 				<div class="hero__actions">
 					<a class="btn btn--primary" href="#contact">Get in touch</a>
@@ -110,11 +115,13 @@ templ Home(p Page, s *content.Snapshot, x HomeExtra) {
 				}
 				@socials(s.Socials)
 			}
-			@card(CardProps{Span: 5, SpanMd: 6, Href: "/personal", Tone: "#c08a55", Class: "leather", Label: "off the clock"}) {
-				<p class="out__title">Leather, languages &amp; <span class="accent">NixOS</span></p>
-				<p class="out__body">The personal side: hobbies, my setup, what I'm working toward.</p>
+			if !s.Settings.PersonalDisabled {
+				@card(CardProps{Span: 5, SpanMd: 6, Href: "/personal", Tone: "#c08a55", Class: "leather", Label: "off the clock"}) {
+					<p class="out__title">Leather, languages &amp; <span class="accent">NixOS</span></p>
+					<p class="out__body">The personal side: hobbies, my setup, what I'm working toward.</p>
+				}
 			}
-			@card(CardProps{Span: 4, SpanMd: 6, Href: "/guestbook", Tone: "#e85050", Class: "guestbook-link", Label: "guestbook"}) {
+			@card(guestbookCard(s.Settings.PersonalDisabled)) {
 				<p class="out__title">Sign the guestbook</p>
 				<p class="out__body">Leave a note. I read every one.</p>
 			}

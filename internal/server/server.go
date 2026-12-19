@@ -9,6 +9,7 @@ import (
 	"net"
 	"net/http"
 	"strings"
+	"sync/atomic"
 	"time"
 
 	"github.com/a-h/templ"
@@ -42,7 +43,8 @@ type Server struct {
 	heartLimit *limiter
 	reloadCh   chan struct{}
 
-	robots, sitemap []byte
+	robots  []byte
+	sitemap atomic.Pointer[[]byte] // rebuilt on content change
 }
 
 func New(cfg Config, database *db.DB, store *content.Store, as *assets.Server, sessions *auth.Sessions) *Server {
@@ -64,22 +66,30 @@ func New(cfg Config, database *db.DB, store *content.Store, as *assets.Server, s
 		}
 	})
 	s.robots = []byte("User-agent: *\nAllow: /\nDisallow: /admin\n\nSitemap: https://omareloui.com/sitemap.xml\n")
-	s.sitemap = []byte(`<?xml version="1.0" encoding="UTF-8"?>
-<urlset xmlns="http://www.sitemaps.org/schemas/sitemap/0.9">
-<url><loc>https://omareloui.com/</loc></url>
-<url><loc>https://omareloui.com/personal</loc></url>
-<url><loc>https://omareloui.com/guestbook</loc></url>
-</urlset>
-`)
-
 	store.OnChange(func(snap *content.Snapshot) {
+		s.setSitemap(snap)
 		s.resume.setURL(snap.Settings.ResumeURL)
 		if err := s.pages.rebuild(context.Background()); err != nil {
 			slog.Error("rebuild pages", "err", err)
 		}
 	})
+	s.setSitemap(store.Get())
 	s.resume.setURL(store.Get().Settings.ResumeURL)
 	return s
+}
+
+func (s *Server) setSitemap(snap *content.Snapshot) {
+	var b strings.Builder
+	b.WriteString(`<?xml version="1.0" encoding="UTF-8"?>
+<urlset xmlns="http://www.sitemaps.org/schemas/sitemap/0.9">
+<url><loc>https://omareloui.com/</loc></url>
+`)
+	if !snap.Settings.PersonalDisabled {
+		b.WriteString("<url><loc>https://omareloui.com/personal</loc></url>\n")
+	}
+	b.WriteString("<url><loc>https://omareloui.com/guestbook</loc></url>\n</urlset>\n")
+	body := []byte(b.String())
+	s.sitemap.Store(&body)
 }
 
 // Start renders the pages and runs background loops until ctx is done.
@@ -136,7 +146,9 @@ func (s *Server) Handler() http.Handler {
 	mux.Handle("GET /cv", s.resume)
 
 	mux.HandleFunc("GET /robots.txt", s.static("text/plain; charset=utf-8", s.robots))
-	mux.HandleFunc("GET /sitemap.xml", s.static("application/xml", s.sitemap))
+	mux.HandleFunc("GET /sitemap.xml", func(w http.ResponseWriter, r *http.Request) {
+		s.static("application/xml", *s.sitemap.Load())(w, r)
+	})
 
 	if s.cfg.AdminPasswordHash != "" {
 		a := admin.New(admin.Config{
@@ -160,6 +172,10 @@ func (s *Server) page(path string) http.HandlerFunc {
 	return func(w http.ResponseWriter, r *http.Request) {
 		p := s.pages.get(path)
 		if p == nil {
+			if s.pages.ready() { // page turned off from the admin
+				s.notFound(w, r)
+				return
+			}
 			http.Error(w, "warming up", http.StatusServiceUnavailable)
 			return
 		}

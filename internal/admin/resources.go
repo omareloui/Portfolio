@@ -191,4 +191,5 @@ var SettingKeys = []Field{
 	{Col: "contact_email", Label: "Contact email", Kind: Text, Opt: true},
 	{Col: "phone", Label: "Phone", Kind: Text, Opt: true},
 	{Col: "resume_url", Label: "Resume PDF URL", Kind: URL, Opt: true, Hint: "Fetched hourly and served at /resume."},
+	{Col: "personal_disabled", Label: "Hide personal page", Kind: Bool, Hint: "/personal returns 404 and every link to it disappears."},
 }

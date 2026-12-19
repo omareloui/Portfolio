@@ -157,6 +157,16 @@ type CardProps struct {
 	Attrs    map[string]any
 }
 
+// guestbookCard widens to fill the row the "off the clock" card leaves
+// behind when the personal page is disabled.
+func guestbookCard(personalDisabled bool) CardProps {
+	p := CardProps{Span: 4, SpanMd: 6, Href: "/guestbook", Tone: "#e85050", Class: "guestbook-link", Label: "guestbook"}
+	if personalDisabled {
+		p.Span, p.SpanMd = 9, 12
+	}
+	return p
+}
+
 func (p CardProps) style() string {
 	span := p.Span
 	if span == 0 {
