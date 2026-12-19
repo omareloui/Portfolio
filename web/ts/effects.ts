@@ -119,6 +119,38 @@ export function initScramble() {
   });
 }
 
+/** Flicker the nav logo's pixels on hover/focus, settling left to right. */
+export function initLogoFlicker() {
+  if (reducedMotion()) return;
+
+  document.querySelectorAll<HTMLElement>(".nav__brand").forEach(brand => {
+    const cells = [...brand.querySelectorAll<SVGRectElement>(".logo__px")];
+    if (!cells.length) return;
+    const cols = cells.map(c => Number(c.getAttribute("x")));
+    const width = Math.max(...cols) + 1;
+    const total = 14;
+    let frame = 0;
+    let raf = 0;
+
+    function run() {
+      cancelAnimationFrame(raf);
+      frame = 0;
+      const tick = () => {
+        const settled = (frame / total) * width;
+        cells.forEach((c, i) => {
+          c.style.opacity = cols[i] < settled || Math.random() < 0.55 ? "" : "0";
+        });
+        if (frame++ < total) raf = requestAnimationFrame(tick);
+        else cells.forEach(c => (c.style.opacity = ""));
+      };
+      tick();
+    }
+
+    brand.addEventListener("pointerenter", run);
+    brand.addEventListener("focus", run);
+  });
+}
+
 /** Stream `[data-stream]` text in word-by-word. Content is in the HTML, so no-JS is fine. */
 export function initStream() {
   if (reducedMotion()) return;
@@ -227,6 +259,7 @@ export function initEffects() {
   initGrain();
   initSpotlight();
   initScramble();
+  initLogoFlicker();
   initStream();
   initCounters();
   initAccent();

@@ -630,6 +630,8 @@ func footer(year int) templ.Component {
 	})
 }
 
+// logo is the pixel "oe" mark; cells come from tools/logo (logo_cells.go).
+// One <rect> per cell so the hover flicker in effects.ts can toggle them.
 func logo() templ.Component {
 	return templruntime.GeneratedTemplate(func(templ_7745c5c3_Input templruntime.GeneratedComponentInput) (templ_7745c5c3_Err error) {
 		templ_7745c5c3_W, ctx := templ_7745c5c3_Input.Writer, templ_7745c5c3_Input.Context
@@ -651,7 +653,71 @@ func logo() templ.Component {
 			templ_7745c5c3_Var29 = templ.NopComponent
 		}
 		ctx = templ.ClearChildren(ctx)
-		templ_7745c5c3_Err = templruntime.WriteString(templ_7745c5c3_Buffer, 48, "<svg viewBox=\"0 0 78 45\" class=\"logo\" aria-hidden=\"true\"><path fill=\"var(--text)\" d=\"M18.907 26.7372H29.659C30.5767 31.9431 33.1738 36.711 37.1041 40.4174C33.2257 43.2984 28.3778 45 23.1143 45C10.3538 45 0 34.9251 0 22.4916C0 10.058 10.3538 0 23.1143 0C28.3778 0 33.2084 1.70161 37.1041 4.58255C33.1565 8.28903 30.5767 13.0569 29.659 18.2628H18.907V26.7372Z\"></path> <path fill=\"var(--text)\" d=\"M45.8304 26.7372C45.311 29.3991 44.3068 31.8757 42.9216 34.1164C40.8613 32.1116 39.3376 29.5844 38.5585 26.7372H45.8304Z\"></path> <path fill=\"var(--text)\" d=\"M45.8304 18.2628H38.5585C39.3376 15.4156 40.8613 12.8884 42.9216 10.8836C44.3068 13.1075 45.311 15.6009 45.8304 18.2628Z\"></path> <path fill=\"var(--text)\" d=\"M78 22.4916C78 10.0749 67.6462 0 54.8857 0C42.7485 0 32.7929 9.09772 31.8406 20.6552H21.3829V24.328H31.8406C32.7929 35.9023 42.7485 44.9832 54.8857 44.9832C65.707 44.9832 74.7796 37.7555 77.3074 28.0007H73.3771C70.9532 35.7001 63.5947 41.3104 54.8684 41.3104C44.8262 41.3104 36.5674 33.8637 35.6151 24.328H77.9134C77.9654 23.7383 78 23.1149 78 22.4916ZM35.6151 20.6552C36.5674 11.1194 44.8262 3.67278 54.8857 3.67278C64.9452 3.67278 73.1867 11.1194 74.139 20.6552H35.6151Z\"></path></svg>")
+		templ_7745c5c3_Err = templruntime.WriteString(templ_7745c5c3_Buffer, 48, "<svg viewBox=\"")
+		if templ_7745c5c3_Err != nil {
+			return templ_7745c5c3_Err
+		}
+		var templ_7745c5c3_Var30 string
+		templ_7745c5c3_Var30, templ_7745c5c3_Err = templ.ResolveAttributeValue("0 0 " + strconv.Itoa(logoW) + " " + strconv.Itoa(logoH))
+		if templ_7745c5c3_Err != nil {
+			return templ.Error{Err: templ_7745c5c3_Err, FileName: `internal/view/layout.templ`, Line: 171, Col: 72}
+		}
+		_, templ_7745c5c3_Err = templ_7745c5c3_Buffer.WriteString(templ_7745c5c3_Var30)
+		if templ_7745c5c3_Err != nil {
+			return templ_7745c5c3_Err
+		}
+		templ_7745c5c3_Err = templruntime.WriteString(templ_7745c5c3_Buffer, 49, "\" class=\"logo\" shape-rendering=\"crispEdges\" aria-hidden=\"true\">")
+		if templ_7745c5c3_Err != nil {
+			return templ_7745c5c3_Err
+		}
+		for _, c := range logoCells {
+			templ_7745c5c3_Err = templruntime.WriteString(templ_7745c5c3_Buffer, 50, "<rect x=\"")
+			if templ_7745c5c3_Err != nil {
+				return templ_7745c5c3_Err
+			}
+			var templ_7745c5c3_Var31 string
+			templ_7745c5c3_Var31, templ_7745c5c3_Err = templ.ResolveAttributeValue(strconv.Itoa(c.X))
+			if templ_7745c5c3_Err != nil {
+				return templ.Error{Err: templ_7745c5c3_Err, FileName: `internal/view/layout.templ`, Line: 174, Col: 25}
+			}
+			_, templ_7745c5c3_Err = templ_7745c5c3_Buffer.WriteString(templ_7745c5c3_Var31)
+			if templ_7745c5c3_Err != nil {
+				return templ_7745c5c3_Err
+			}
+			templ_7745c5c3_Err = templruntime.WriteString(templ_7745c5c3_Buffer, 51, "\" y=\"")
+			if templ_7745c5c3_Err != nil {
+				return templ_7745c5c3_Err
+			}
+			var templ_7745c5c3_Var32 string
+			templ_7745c5c3_Var32, templ_7745c5c3_Err = templ.ResolveAttributeValue(strconv.Itoa(c.Y))
+			if templ_7745c5c3_Err != nil {
+				return templ.Error{Err: templ_7745c5c3_Err, FileName: `internal/view/layout.templ`, Line: 175, Col: 25}
+			}
+			_, templ_7745c5c3_Err = templ_7745c5c3_Buffer.WriteString(templ_7745c5c3_Var32)
+			if templ_7745c5c3_Err != nil {
+				return templ_7745c5c3_Err
+			}
+			templ_7745c5c3_Err = templruntime.WriteString(templ_7745c5c3_Buffer, 52, "\" width=\"1\" height=\"1\"")
+			if templ_7745c5c3_Err != nil {
+				return templ_7745c5c3_Err
+			}
+			if c.Accent {
+				templ_7745c5c3_Err = templruntime.WriteString(templ_7745c5c3_Buffer, 53, " class=\"logo__px logo__px--accent\"")
+				if templ_7745c5c3_Err != nil {
+					return templ_7745c5c3_Err
+				}
+			} else {
+				templ_7745c5c3_Err = templruntime.WriteString(templ_7745c5c3_Buffer, 54, " class=\"logo__px\"")
+				if templ_7745c5c3_Err != nil {
+					return templ_7745c5c3_Err
+				}
+			}
+			templ_7745c5c3_Err = templruntime.WriteString(templ_7745c5c3_Buffer, 55, "></rect>")
+			if templ_7745c5c3_Err != nil {
+				return templ_7745c5c3_Err
+			}
+		}
+		templ_7745c5c3_Err = templruntime.WriteString(templ_7745c5c3_Buffer, 56, "</svg>")
 		if templ_7745c5c3_Err != nil {
 			return templ_7745c5c3_Err
 		}
@@ -675,12 +741,12 @@ func gallery() templ.Component {
 			}()
 		}
 		ctx = templ.InitializeContext(ctx)
-		templ_7745c5c3_Var30 := templ.GetChildren(ctx)
-		if templ_7745c5c3_Var30 == nil {
-			templ_7745c5c3_Var30 = templ.NopComponent
+		templ_7745c5c3_Var33 := templ.GetChildren(ctx)
+		if templ_7745c5c3_Var33 == nil {
+			templ_7745c5c3_Var33 = templ.NopComponent
 		}
 		ctx = templ.ClearChildren(ctx)
-		templ_7745c5c3_Err = templruntime.WriteString(templ_7745c5c3_Buffer, 49, "<div class=\"gallery\" data-is-open=\"false\"><div class=\"container\"><div class=\"gallery__image\"></div><div class=\"buttons\"><button class=\"buttons__prev\" tabindex=\"-1\" type=\"button\" aria-label=\"previous image\"><svg fill=\"none\" stroke=\"currentColor\" stroke-linecap=\"round\" stroke-linejoin=\"round\" stroke-width=\"2\" viewBox=\"0 0 24 24\" height=\"24\" width=\"24\"><polyline points=\"15 18 9 12 15 6\"></polyline></svg></button> <button class=\"buttons__next\" tabindex=\"-1\" type=\"button\" aria-label=\"next image\"><svg fill=\"none\" stroke=\"currentColor\" stroke-linecap=\"round\" stroke-linejoin=\"round\" stroke-width=\"2\" viewBox=\"0 0 24 24\" height=\"24\" width=\"24\" style=\"rotate: 180deg\"><polyline points=\"15 18 9 12 15 6\"></polyline></svg></button> <button class=\"buttons__close\" tabindex=\"-1\" type=\"button\" aria-label=\"close gallery\"><svg viewBox=\"0 0 20 19.84\" stroke=\"currentColor\"><path d=\"M10.17,10l3.89-3.89a.37.37,0,1,0-.53-.53L9.64,9.43,5.75,5.54a.37.37,0,1,0-.53.53L9.11,10,5.22,13.85a.37.37,0,0,0,0,.53.34.34,0,0,0,.26.11.36.36,0,0,0,.27-.11l3.89-3.89,3.89,3.89a.34.34,0,0,0,.26.11.35.35,0,0,0,.27-.11.37.37,0,0,0,0-.53Z\"></path></svg></button></div><div class=\"gallery__state\"><span class=\"current\"></span>/<span class=\"total\"></span></div></div></div>")
+		templ_7745c5c3_Err = templruntime.WriteString(templ_7745c5c3_Buffer, 57, "<div class=\"gallery\" data-is-open=\"false\"><div class=\"container\"><div class=\"gallery__image\"></div><div class=\"buttons\"><button class=\"buttons__prev\" tabindex=\"-1\" type=\"button\" aria-label=\"previous image\"><svg fill=\"none\" stroke=\"currentColor\" stroke-linecap=\"round\" stroke-linejoin=\"round\" stroke-width=\"2\" viewBox=\"0 0 24 24\" height=\"24\" width=\"24\"><polyline points=\"15 18 9 12 15 6\"></polyline></svg></button> <button class=\"buttons__next\" tabindex=\"-1\" type=\"button\" aria-label=\"next image\"><svg fill=\"none\" stroke=\"currentColor\" stroke-linecap=\"round\" stroke-linejoin=\"round\" stroke-width=\"2\" viewBox=\"0 0 24 24\" height=\"24\" width=\"24\" style=\"rotate: 180deg\"><polyline points=\"15 18 9 12 15 6\"></polyline></svg></button> <button class=\"buttons__close\" tabindex=\"-1\" type=\"button\" aria-label=\"close gallery\"><svg viewBox=\"0 0 20 19.84\" stroke=\"currentColor\"><path d=\"M10.17,10l3.89-3.89a.37.37,0,1,0-.53-.53L9.64,9.43,5.75,5.54a.37.37,0,1,0-.53.53L9.11,10,5.22,13.85a.37.37,0,0,0,0,.53.34.34,0,0,0,.26.11.36.36,0,0,0,.27-.11l3.89-3.89,3.89,3.89a.34.34,0,0,0,.26.11.35.35,0,0,0,.27-.11.37.37,0,0,0,0-.53Z\"></path></svg></button></div><div class=\"gallery__state\"><span class=\"current\"></span>/<span class=\"total\"></span></div></div></div>")
 		if templ_7745c5c3_Err != nil {
 			return templ_7745c5c3_Err
 		}

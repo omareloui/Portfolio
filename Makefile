@@ -35,6 +35,10 @@ sqlc: ## Generate typed queries
 assets: ## Bundle + minify CSS/TS, precompress static files
 	go run ./tools/assets
 
+.PHONY: logo
+logo: ## Render the pixel logo into the nav, favicon and PWA icons
+	go run ./tools/logo
+
 .PHONY: build
 build: generate ## Build the binary into bin/
 	CGO_ENABLED=0 go build -trimpath -ldflags="$(LDFLAGS)" -o $(BIN) ./cmd/portfolio

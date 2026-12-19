@@ -134,15 +134,26 @@
   justify-self: start;
 }
 
+/* Pixel "oe" mark: 23x13 cells at 1.5px, so 3 device px per cell on 2x screens */
 .nav__logo {
   display: block;
-  width: 32px;
-  height: 19px;
+  width: 34.5px;
+  aspect-ratio: 23 / 13;
 }
 
 .logo {
+  display: block;
   width: 100%;
   height: 100%;
+}
+
+.logo__px {
+  fill: var(--text);
+}
+
+.logo__px--accent {
+  fill: var(--accent);
+  transition: fill 160ms;
 }
 
 .nav__name {
