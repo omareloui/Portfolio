@@ -1,6 +1,7 @@
 package uploads
 
 import (
+	"archive/zip"
 	"bytes"
 	"errors"
 	"image"
@@ -114,5 +115,71 @@ func TestServe(t *testing.T) {
 		if rec := get(p); rec.Code != http.StatusNotFound {
 			t.Errorf("%s: want 404, got %d", p, rec.Code)
 		}
+	}
+}
+
+func TestExportImport(t *testing.T) {
+	src, _ := New(t.TempDir())
+	u1, _, err := src.save("projects", "a.png", bytes.NewReader(pngBytes(t, 3)))
+	if err != nil {
+		t.Fatal(err)
+	}
+	u2, _, err := src.save("shelf", "b.png", bytes.NewReader(pngBytes(t, 4)))
+	if err != nil {
+		t.Fatal(err)
+	}
+	os.WriteFile(filepath.Join(src.Dir, "stray.txt"), []byte("x"), 0o644)
+
+	var buf bytes.Buffer
+	if err := src.Export(&buf); err != nil {
+		t.Fatal(err)
+	}
+
+	dst, _ := New(t.TempDir())
+	if _, _, err := dst.save("projects", "a.png", bytes.NewReader(pngBytes(t, 3))); err != nil {
+		t.Fatal(err)
+	}
+	st, err := dst.Import(bytes.NewReader(buf.Bytes()), int64(buf.Len()))
+	if err != nil || st != (ImportStats{Added: 1, Existing: 1}) {
+		t.Fatalf("import = %+v, %v", st, err)
+	}
+	for _, u := range []string{u1, u2} {
+		if _, err := os.Stat(filepath.Join(dst.Dir, strings.TrimPrefix(u, Prefix))); err != nil {
+			t.Errorf("%s missing after import", u)
+		}
+	}
+
+	if _, err := dst.Import(bytes.NewReader([]byte("not a zip")), 9); !errors.Is(err, ErrInvalid) {
+		t.Errorf("garbage: %v", err)
+	}
+
+	// Hostile or wrong entries are skipped, never written.
+	var evil bytes.Buffer
+	zw := zip.NewWriter(&evil)
+	for name, data := range map[string][]byte{
+		"../escape.png":                 pngBytes(t, 5),
+		"projects/.hidden.png":          pngBytes(t, 5),
+		"projects/notimage.png":         []byte("hello"),
+		"projects/0000000000000000.png": pngBytes(t, 5), // name doesn't match content
+		"a/b/c.png":                     pngBytes(t, 5),
+	} {
+		w, _ := zw.Create(name)
+		w.Write(data)
+	}
+	zw.Close()
+	fresh, _ := New(filepath.Join(t.TempDir(), "up"))
+	st, err = fresh.Import(bytes.NewReader(evil.Bytes()), int64(evil.Len()))
+	if err != nil || st != (ImportStats{Skipped: 5}) {
+		t.Fatalf("evil import = %+v, %v", st, err)
+	}
+	var n int
+	filepath.WalkDir(filepath.Dir(fresh.Dir), func(p string, d os.DirEntry, _ error) error {
+		if d != nil && !d.IsDir() {
+			n++
+		}
+		return nil
+	})
+	if n != 0 {
+		t.Errorf("evil import wrote %d files", n)
 	}
 }

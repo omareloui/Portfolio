@@ -13,6 +13,7 @@ import (
 	"net/http/cookiejar"
 	"net/http/httptest"
 	"net/url"
+	"os"
 	"path/filepath"
 	"strconv"
 	"strings"
@@ -955,5 +956,50 @@ func TestAdminBackup(t *testing.T) {
 	// The app keeps writing to the restored database.
 	if res, _ := e.do(c, "POST", "/admin/now/1", url.Values{"pos": {"1"}, "text": {"After import."}}, nil); !strings.Contains(res.Header.Get("Location"), "ok=") {
 		t.Errorf("write after import failed: %q", res.Header.Get("Location"))
+	}
+}
+
+func TestAdminUploadsBackup(t *testing.T) {
+	e := newEnv(t, "")
+	c := e.client()
+
+	if res, _ := e.do(c, "GET", "/admin/backup/uploads", nil, nil); res.Header.Get("Location") != "/admin/login" {
+		t.Fatal("unauthenticated download should redirect to login")
+	}
+	if res := e.upload(c, "/admin/backup/uploads", nil, []byte("x")); res.Header.Get("Location") != "/admin/login" {
+		t.Fatal("unauthenticated import should redirect to login")
+	}
+	e.do(c, "POST", "/admin/login", url.Values{"password": {testPassword}}, nil)
+
+	shelf := map[string]string{"pos": "1", "kind": "book", "title": "Dune", "cover": ""}
+	if res, _ := e.multipart(c, "/admin/shelf/new", shelf, map[string][][]byte{"upload-cover": {testPNG(t, 4)}}); !strings.Contains(res.Header.Get("Location"), "ok=") {
+		t.Fatalf("shelf save: %q", res.Header.Get("Location"))
+	}
+	var cover string
+	e.db.R.QueryRow(`SELECT cover FROM favorites WHERE title = 'Dune'`).Scan(&cover)
+
+	res, archive := e.do(c, "GET", "/admin/backup/uploads", nil, nil)
+	if res.StatusCode != 200 || res.Header.Get("Content-Type") != "application/zip" || !strings.HasPrefix(archive, "PK") {
+		t.Fatalf("download: %d %s", res.StatusCode, res.Header.Get("Content-Type"))
+	}
+
+	// Lose the file, then restore it from the archive.
+	if err := os.Remove(filepath.Join(e.uploads.Dir, strings.TrimPrefix(cover, uploads.Prefix))); err != nil {
+		t.Fatal(err)
+	}
+	if res, _ := e.do(e.client(), "GET", cover, nil, nil); res.StatusCode != 404 {
+		t.Fatalf("removed upload should 404, got %d", res.StatusCode)
+	}
+	for name, file := range map[string][]byte{"garbage": []byte("not a zip"), "no file": nil} {
+		if res := e.upload(c, "/admin/backup/uploads", nil, file); !strings.Contains(res.Header.Get("Location"), "err=") {
+			t.Errorf("%s import should fail, got %q", name, res.Header.Get("Location"))
+		}
+	}
+	res = e.upload(c, "/admin/backup/uploads", nil, []byte(archive))
+	if loc := res.Header.Get("Location"); !strings.Contains(loc, "ok=") || !strings.Contains(loc, "1+added") {
+		t.Fatalf("import should succeed, got %q", loc)
+	}
+	if res, img := e.do(e.client(), "GET", cover, nil, nil); res.StatusCode != 200 || !bytes.Equal([]byte(img), testPNG(t, 4)) {
+		t.Fatalf("restored upload: %d", res.StatusCode)
 	}
 }

@@ -99,7 +99,7 @@ templ LoginPage(c Chrome, msg, kind string) {
 	}
 }
 
-templ Dashboard(c Chrome, counts map[string]int64, msg, kind string) {
+templ Dashboard(c Chrome, counts map[string]int64, hasUploads bool, msg, kind string) {
 	@adminFrame(c, "", "", msg, kind) {
 		<div class="admin-scroll">
 			<table class="admin-table">
@@ -143,6 +143,27 @@ templ Dashboard(c Chrome, counts map[string]int64, msg, kind string) {
 				<button class="btn btn--primary" type="submit">Import</button>
 			</div>
 		</form>
+		if hasUploads {
+			<div class="admin-form">
+				<div class="field">
+					<label>Uploaded images</label>
+					<span class="field__hint">Every image uploaded from the admin, as a .zip. The database only stores their paths, so back up both.</span>
+				</div>
+				<div class="admin-form__foot">
+					<a class="btn" href="/admin/backup/uploads" download>Download .zip</a>
+				</div>
+			</div>
+			<form class="admin-form" method="post" action="/admin/backup/uploads" enctype="multipart/form-data">
+				<div class="field">
+					<label for="f-import-uploads">Import images</label>
+					@uploadControl("f-import-uploads", "file", ".zip,application/zip", "Choose .zip file", false, true)
+					<span class="field__hint">Adds the images from an uploads backup. Existing images are kept; nothing is overwritten or deleted.</span>
+				</div>
+				<div class="admin-form__foot">
+					<button class="btn btn--primary" type="submit">Import</button>
+				</div>
+			</form>
+		}
 	}
 }
 

@@ -58,7 +58,7 @@ Use a different admin password with `make env ADMIN_PASS='something long'`, or h
 | `SECURE_COOKIES`      | off            | Set when served over HTTPS                   |
 | `LOG_LEVEL`           | `info`         | `debug`, `info`, `warn`, `error`             |
 
-Images uploaded from the admin are stored in `UPLOADS_DIR` (`/data/uploads` in Docker, on the same volume as the database). The `.db` download doesn't include them, so back up that folder too.
+Images uploaded from the admin are stored in `UPLOADS_DIR` (`/data/uploads` in Docker, on the same volume as the database). The `.db` download doesn't include them: download them separately as a `.zip` from the admin dashboard, and import that `.zip` there to restore them.
 
 ---
 

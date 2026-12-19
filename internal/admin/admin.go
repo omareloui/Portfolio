@@ -62,6 +62,8 @@ func New(cfg Config) *Admin {
 	m.HandleFunc("POST /admin/settings/resume", a.authed(a.refreshResume))
 	m.HandleFunc("GET /admin/backup/download", a.authed(a.downloadDB))
 	m.HandleFunc("POST /admin/backup/import", a.authed(a.importDB))
+	m.HandleFunc("GET /admin/backup/uploads", a.authed(a.downloadUploads))
+	m.HandleFunc("POST /admin/backup/uploads", a.authed(a.importUploads))
 	m.HandleFunc("GET /admin/{res}", a.authed(a.list))
 	m.HandleFunc("GET /admin/{res}/new", a.authed(a.editPage))
 	m.HandleFunc("POST /admin/{res}/new", a.authed(a.save))
@@ -165,7 +167,7 @@ func (a *Admin) dashboard(w http.ResponseWriter, r *http.Request) {
 	}
 	msg, kind := flash(r)
 	a.page(w, r, http.StatusOK, "dashboard", func() error {
-		return Dashboard(a.chrome("Admin"), counts, msg, kind).Render(r.Context(), w)
+		return Dashboard(a.chrome("Admin"), counts, a.cfg.Uploads != nil, msg, kind).Render(r.Context(), w)
 	})
 }
 
