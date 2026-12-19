@@ -19,10 +19,13 @@
   min-height: 26rem;
 }
 
+/* Scale with the card so the rings don't end mid-card on wide layouts; the
+   translate keeps the old -170px/-190px offsets proportional to the size. */
 .hero__contours {
-  width: 520px;
-  right: -170px;
-  bottom: -190px;
+  width: clamp(520px, 80%, 960px);
+  right: 0;
+  bottom: 0;
+  translate: 33% 37%;
 }
 
 .hero__title {
