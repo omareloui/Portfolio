@@ -48,8 +48,8 @@
   &[data-accent="sand"] {
     --accent: #e0bd6e;
   }
-  &[data-accent="red"] {
-    --accent: #e85050;
+  &[data-accent="brick"] {
+    --accent: #bf4d3c;
   }
 }
 

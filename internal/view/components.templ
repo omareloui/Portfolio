@@ -121,14 +121,15 @@ var swatches = []swatch{
 	{"leather", "Leather", "#c08a55"},
 	{"nile", "Nile", "#2fb3a8"},
 	{"sand", "Sand", "#e0bd6e"},
-	{"red", "Red", "#e85050"},
+	{"brick", "Brick", "#bf4d3c"},
 }
 
 templ accentPicker() {
 	<div class="picker" role="group" aria-label="Accent color">
 		for _, s := range swatches {
-			<button type="button" class="picker__swatch" data-accent-pick={ s.id } aria-pressed="false" title={ s.label } style={ "--c:" + s.color }>
-				<span class="aria-only">{ s.label } accent</span>
+			<button type="button" class="picker__option" data-accent-pick={ s.id } aria-pressed="false" style={ "--c:" + s.color }>
+				<span class="picker__swatch" aria-hidden="true"></span>
+				<span class="picker__name">{ s.label }</span>
 			</button>
 		}
 	</div>

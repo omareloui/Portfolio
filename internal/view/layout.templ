@@ -70,7 +70,8 @@ templ head(p Page, s *content.Snapshot) {
 	<script>
 		document.documentElement.classList.remove("no-js");
 		try {
-			const a = localStorage.getItem("accent");
+			let a = localStorage.getItem("accent");
+			if (a === "red") localStorage.setItem("accent", (a = "brick"));
 			if (a && a !== "ember") document.documentElement.dataset.accent = a;
 		} catch {}
 	</script>
@@ -152,10 +153,6 @@ templ footer(year int) {
 	<footer class="site-footer">
 		<div class="site-footer__inner">
 			<p>© { strconv.Itoa(year) } Omar Eloui</p>
-			<p class="site-footer__made">
-				Made with <span class="heart" aria-label="love">♥</span> and
-				<a href="https://go.dev" target="_blank" rel="noopener">Go</a>
-			</p>
 			<nav class="site-footer__links" aria-label="Footer">
 				<a href="/guestbook">Guestbook</a>
 				<a href={ templ.SafeURL(content.LinksURL("portfolio-gh")) } target="_blank" rel="noopener">Source ↗</a>

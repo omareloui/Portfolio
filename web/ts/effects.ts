@@ -181,7 +181,7 @@ export function initCounters() {
   els.forEach(el => io.observe(el));
 }
 
-export const ACCENTS = ["ember", "leather", "nile", "sand", "red"] as const;
+export const ACCENTS = ["ember", "leather", "nile", "sand", "brick"] as const;
 export type Accent = (typeof ACCENTS)[number];
 const ACCENT_KEY = "accent";
 

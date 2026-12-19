@@ -255,10 +255,6 @@
     margin-top: 2rem;
   }
 
-  .heart {
-    color: var(--accent);
-  }
-
   a {
     color: var(--text-muted);
     text-decoration: none;
