@@ -1,5 +1,5 @@
 {
-  "//": "Editor support only. web/ts is bundled by esbuild (tools/assets); nothing runs tsc.",
+  "//": "Editor support only. web/ts is bundled by esbuild (tools/assets); nothing runs tsc. esbuild also honours `paths` (vendored GSAP).",
   "compilerOptions": {
     "target": "ES2020",
     "module": "ESNext",
@@ -8,7 +8,12 @@
     "strict": true,
     "noUncheckedIndexedAccess": true,
     "noEmit": true,
-    "skipLibCheck": true
+    "skipLibCheck": true,
+    "baseUrl": ".",
+    "paths": {
+      "gsap": ["./web/vendor/gsap/index.js"],
+      "gsap/*": ["./web/vendor/gsap/*.js"]
+    }
   },
-  "include": ["web/ts"]
+  "include": ["web/ts", "web/vendor/gsap/types"]
 }
