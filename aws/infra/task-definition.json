@@ -1,0 +1,40 @@
+{
+  "family": "portfolio-task",
+  "requiresCompatibilities": ["EC2"],
+  "networkMode": "host",
+  "runtimePlatform": {
+    "cpuArchitecture": "ARM64",
+    "operatingSystemFamily": "LINUX"
+  },
+  "executionRoleArn": "arn:aws:iam::__ACCOUNT__:role/ecsTaskExecutionRole",
+  "containerDefinitions": [
+    {
+      "name": "portfolio-container",
+      "image": "__IMAGE__",
+      "essential": true,
+      "memoryReservation": 40,
+      "stopTimeout": 30,
+      "environment": [
+        { "name": "ADDR", "value": "127.0.0.1:8080" },
+        { "name": "DB_PATH", "value": "/data/portfolio.db" },
+        { "name": "TRUST_PROXY", "value": "1" },
+        { "name": "SECURE_COOKIES", "value": "1" },
+        { "name": "GOMEMLIMIT", "value": "24MiB" }
+      ],
+      "secrets": [
+        { "name": "ADMIN_PASSWORD_HASH", "valueFrom": "arn:aws:ssm:__REGION__:__ACCOUNT__:parameter/portfolio/ADMIN_PASSWORD_HASH" },
+        { "name": "SESSION_KEY", "valueFrom": "arn:aws:ssm:__REGION__:__ACCOUNT__:parameter/portfolio/SESSION_KEY" }
+      ],
+      "mountPoints": [{ "sourceVolume": "data", "containerPath": "/data" }],
+      "logConfiguration": {
+        "logDriver": "awslogs",
+        "options": {
+          "awslogs-group": "/ecs/portfolio",
+          "awslogs-region": "__REGION__",
+          "awslogs-stream-prefix": "ecs"
+        }
+      }
+    }
+  ],
+  "volumes": [{ "name": "data", "host": { "sourcePath": "/srv/pantheon/portfolio/data" } }]
+}

@@ -74,6 +74,10 @@ tools/assets       esbuild bundler
 tools/logo         pixel logo renderer
 ```
 
+## Deploy
+
+`omareloui.com` runs on the shared pantheon AWS host. Pushing to `main` builds the image and deploys it; setup and runbooks are in [`aws/README.md`](aws/README.md). `/health` reports the served commit.
+
 ---
 
 ## License
