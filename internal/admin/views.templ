@@ -98,6 +98,29 @@ templ Dashboard(c Chrome, counts map[string]int64, msg, kind string) {
 				</tbody>
 			</table>
 		</div>
+		<div class="admin-form">
+			<div class="field">
+				<label>Database</label>
+				<span class="field__hint">A full copy of the SQLite database: content, settings, guestbook and hearts.</span>
+			</div>
+			<div class="admin-form__foot">
+				<a class="btn" href="/admin/backup/download" download>Download .db</a>
+			</div>
+		</div>
+		<form class="admin-form" method="post" action="/admin/backup/import" enctype="multipart/form-data">
+			<div class="field">
+				<label for="f-import">Import database</label>
+				<input id="f-import" name="file" type="file" accept=".db,.sqlite,.sqlite3,application/vnd.sqlite3" required/>
+				<span class="field__hint">Replaces everything with the uploaded file. The current database is saved next to it first.</span>
+			</div>
+			<div class="field field--check">
+				<input id="f-import-confirm" name="confirm" type="checkbox" value="yes" required/>
+				<label for="f-import-confirm">Replace all current data</label>
+			</div>
+			<div class="admin-form__foot">
+				<button class="btn btn--primary" type="submit">Import</button>
+			</div>
+		</form>
 	}
 }
 

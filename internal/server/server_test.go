@@ -1,8 +1,10 @@
 package server
 
 import (
+	"bytes"
 	"context"
 	"io"
+	"mime/multipart"
 	"net/http"
 	"net/http/cookiejar"
 	"net/http/httptest"
@@ -462,5 +464,93 @@ func TestResume(t *testing.T) {
 	}
 	if _, home := e.do(e.client(), "GET", "/", nil, nil); !strings.Contains(home, "Download PDF · 4 KB") {
 		t.Error("home should show the new resume size")
+	}
+}
+
+// upload posts a multipart form with one file field.
+func (e *env) upload(c *http.Client, path string, fields map[string]string, file []byte) *http.Response {
+	e.t.Helper()
+	var buf bytes.Buffer
+	mw := multipart.NewWriter(&buf)
+	for k, v := range fields {
+		mw.WriteField(k, v)
+	}
+	if file != nil {
+		fw, _ := mw.CreateFormFile("file", "upload.db")
+		fw.Write(file)
+	}
+	mw.Close()
+	req, _ := http.NewRequest("POST", e.ts.URL+path, &buf)
+	req.Header.Set("Content-Type", mw.FormDataContentType())
+	req.Header.Set("Origin", e.ts.URL)
+	res, err := c.Do(req)
+	if err != nil {
+		e.t.Fatal(err)
+	}
+	io.Copy(io.Discard, res.Body)
+	res.Body.Close()
+	return res
+}
+
+func TestAdminBackup(t *testing.T) {
+	e := newEnv(t, "")
+	c := e.client()
+
+	if res, _ := e.do(c, "GET", "/admin/backup/download", nil, nil); res.Header.Get("Location") != "/admin/login" {
+		t.Fatal("unauthenticated download should redirect to login")
+	}
+	if res := e.upload(c, "/admin/backup/import", map[string]string{"confirm": "yes"}, []byte("x")); res.Header.Get("Location") != "/admin/login" {
+		t.Fatal("unauthenticated import should redirect to login")
+	}
+	e.do(c, "POST", "/admin/login", url.Values{"password": {testPassword}}, nil)
+
+	res, dump := e.do(c, "GET", "/admin/backup/download", nil, nil)
+	if res.StatusCode != 200 || !strings.HasPrefix(dump, "SQLite format 3\x00") {
+		t.Fatalf("download: status %d, header %q", res.StatusCode, dump[:min(16, len(dump))])
+	}
+	if !strings.Contains(res.Header.Get("Content-Disposition"), "attachment") {
+		t.Error("download should be an attachment")
+	}
+
+	const marker = "Changed after the backup."
+	e.do(c, "POST", "/admin/now/1", url.Values{"pos": {"1"}, "text": {marker}}, nil)
+	if _, home := e.do(c, "GET", "/", nil, nil); !strings.Contains(home, marker) {
+		t.Fatal("edit should show on the home page")
+	}
+
+	for name, tc := range map[string]struct {
+		fields map[string]string
+		file   []byte
+	}{
+		"garbage":     {map[string]string{"confirm": "yes"}, []byte("definitely not a database")},
+		"unconfirmed": {nil, []byte(dump)},
+		"no file":     {map[string]string{"confirm": "yes"}, nil},
+	} {
+		if res := e.upload(c, "/admin/backup/import", tc.fields, tc.file); !strings.Contains(res.Header.Get("Location"), "err=") {
+			t.Errorf("%s import should fail, got %q", name, res.Header.Get("Location"))
+		}
+	}
+	if _, home := e.do(c, "GET", "/", nil, nil); !strings.Contains(home, marker) {
+		t.Fatal("rejected imports must not touch the data")
+	}
+
+	res = e.upload(c, "/admin/backup/import", map[string]string{"confirm": "yes"}, []byte(dump))
+	if loc := res.Header.Get("Location"); !strings.Contains(loc, "ok=") {
+		t.Fatalf("import should succeed, got %q", loc)
+	}
+	if _, home := e.do(c, "GET", "/", nil, nil); strings.Contains(home, marker) {
+		t.Error("import should restore the backed-up content")
+	}
+	var text string
+	if err := e.db.R.QueryRow("SELECT text FROM now_lines WHERE id = 1").Scan(&text); err != nil || text == marker {
+		t.Errorf("reader pool should see restored data, got %q (%v)", text, err)
+	}
+	if saved, _ := filepath.Glob(e.db.Path + ".pre-import-*.db"); len(saved) != 1 {
+		t.Errorf("want one pre-import copy, got %v", saved)
+	}
+
+	// The app keeps writing to the restored database.
+	if res, _ := e.do(c, "POST", "/admin/now/1", url.Values{"pos": {"1"}, "text": {"After import."}}, nil); !strings.Contains(res.Header.Get("Location"), "ok=") {
+		t.Errorf("write after import failed: %q", res.Header.Get("Location"))
 	}
 }

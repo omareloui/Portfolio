@@ -36,10 +36,12 @@ var pragmas = []string{
 // SQLite allows one writer at a time anyway; a dedicated writer avoids
 // SQLITE_BUSY churn, and WAL lets readers proceed concurrently.
 type DB struct {
-	W  *sql.DB
-	R  *sql.DB
-	WQ *Queries
-	RQ *Queries
+	// Path is the database file on disk.
+	Path string
+	W    *sql.DB
+	R    *sql.DB
+	WQ   *Queries
+	RQ   *Queries
 }
 
 func dsn(path string, readOnly bool) string {
@@ -84,7 +86,7 @@ func Open(ctx context.Context, path string) (*DB, error) {
 	r.SetMaxOpenConns(2)
 	r.SetMaxIdleConns(1)
 
-	return &DB{W: w, R: r, WQ: New(w), RQ: New(r)}, nil
+	return &DB{Path: path, W: w, R: r, WQ: New(w), RQ: New(r)}, nil
 }
 
 func (d *DB) Close() error {
