@@ -94,6 +94,8 @@ export function initScramble() {
   if (reducedMotion()) return;
 
   document.querySelectorAll<HTMLElement>("[data-scramble]").forEach(el => {
+    // Latin glyph noise would break Arabic letter joining; leave it be.
+    if (/[\u0600-\u06FF]/.test(el.textContent ?? "")) return;
     const target = el.closest<HTMLElement>("a, button, [data-scramble-host]") ?? el;
     const original = el.textContent ?? "";
     let frame = 0;

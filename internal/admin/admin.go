@@ -12,6 +12,7 @@ import (
 	"net/http"
 	"net/url"
 	"regexp"
+	"slices"
 	"strconv"
 	"strings"
 	"time"
@@ -19,6 +20,7 @@ import (
 	"github.com/omareloui/portfolio/internal/auth"
 	"github.com/omareloui/portfolio/internal/content"
 	"github.com/omareloui/portfolio/internal/db"
+	"github.com/omareloui/portfolio/internal/i18n"
 )
 
 type Config struct {
@@ -170,10 +172,20 @@ func (a *Admin) resource(w http.ResponseWriter, r *http.Request) *Resource {
 	return res
 }
 
-// Row is one record as display strings, keyed by column.
+// Row is one record as display strings, keyed by column. ID is its primary
+// key ("" for a new row).
 type Row struct {
-	ID   int64
+	ID   string
 	Vals map[string]string
+}
+
+// pkArg validates a primary key taken from the URL.
+func (r *Resource) pkArg(id string) (any, bool) {
+	if r.pk() != "id" {
+		return id, id != ""
+	}
+	n, err := strconv.ParseInt(id, 10, 64)
+	return n, err == nil
 }
 
 func (a *Admin) list(w http.ResponseWriter, r *http.Request) {
@@ -181,12 +193,21 @@ func (a *Admin) list(w http.ResponseWriter, r *http.Request) {
 	if res == nil {
 		return
 	}
-	cols := res.List
+	cols := append([]string(nil), res.List...)
+	for _, f := range res.Fields { // translations, for the "missing" marker
+		if f.I18n {
+			for _, c := range f.cols() {
+				if !slices.Contains(cols, c) {
+					cols = append(cols, c)
+				}
+			}
+		}
+	}
 	order := res.OrderBy
 	if order == "" {
 		order = "pos, id"
 	}
-	q := "SELECT id, " + strings.Join(cols, ", ") + " FROM " + res.Table + " ORDER BY " + order + " LIMIT 1000"
+	q := "SELECT " + res.pk() + ", " + strings.Join(cols, ", ") + " FROM " + res.Table + " ORDER BY " + order + " LIMIT 1000"
 	rows, err := a.queryRows(r.Context(), q, len(cols), cols)
 	if err != nil {
 		a.cfg.OnError(w, r, err)
@@ -214,8 +235,7 @@ func (a *Admin) queryRows(ctx context.Context, q string, n int, cols []string, a
 		if err := rows.Scan(ptrs...); err != nil {
 			return nil, err
 		}
-		row := Row{Vals: make(map[string]string, n)}
-		row.ID, _ = vals[0].(int64)
+		row := Row{ID: toString(vals[0]), Vals: make(map[string]string, n)}
 		for i, c := range cols {
 			row.Vals[c] = toString(vals[i+1])
 		}
@@ -247,7 +267,7 @@ func (r *Resource) cols() []string {
 		cols = append(cols, "pos")
 	}
 	for _, f := range r.Fields {
-		cols = append(cols, f.Col)
+		cols = append(cols, f.cols()...)
 	}
 	return cols
 }
@@ -263,7 +283,7 @@ func (a *Admin) editPage(w http.ResponseWriter, r *http.Request) {
 	}
 	msg, kind := flash(r)
 	title := "New " + strings.ToLower(res.Title)
-	if row.ID != 0 {
+	if row.ID != "" {
 		title = "Edit " + strings.ToLower(res.Title)
 	}
 	a.page(w, r, http.StatusOK, title, func() error {
@@ -299,13 +319,13 @@ func (a *Admin) loadRow(w http.ResponseWriter, r *http.Request, res *Resource) (
 		}
 		return row, true
 	}
-	id, err := strconv.ParseInt(idStr, 10, 64)
-	if err != nil {
+	id, ok := res.pkArg(idStr)
+	if !ok {
 		http.NotFound(w, r)
 		return Row{}, false
 	}
 	cols := res.cols()
-	rows, err := a.queryRows(r.Context(), "SELECT id, "+strings.Join(cols, ", ")+" FROM "+res.Table+" WHERE id = ?", len(cols), cols, id)
+	rows, err := a.queryRows(r.Context(), "SELECT "+res.pk()+", "+strings.Join(cols, ", ")+" FROM "+res.Table+" WHERE "+res.pk()+" = ?", len(cols), cols, id)
 	if err != nil {
 		a.cfg.OnError(w, r, err)
 		return Row{}, false
@@ -341,62 +361,84 @@ func parseForm(res *Resource, form url.Values) ([]any, error) {
 		args = append(args, pos)
 	}
 	for _, f := range res.Fields {
-		raw := form.Get(f.Col)
-		v := strings.TrimSpace(strings.ReplaceAll(raw, "\r\n", "\n"))
-		switch f.Kind {
-		case Int:
-			n, err := strconv.ParseInt(v, 10, 64)
+		for i, col := range f.cols() {
+			g := f
+			if i > 0 { // a translation: optional, labelled with its language
+				g.Opt = true
+				g.Label = f.Label + " (" + strings.TrimPrefix(col[len(f.Col):], "_") + ")"
+			}
+			v, err := parseValue(g, form.Get(col))
 			if err != nil {
-				return nil, fmt.Errorf("%s must be a whole number.", f.Label)
+				return nil, err
 			}
-			if f.Col == "pct" && (n < 0 || n > 100) {
-				return nil, errors.New("Percent must be between 0 and 100.")
-			}
-			args = append(args, n)
-			continue
-		case Bool:
-			if v == "1" || v == "on" {
-				args = append(args, int64(1))
-			} else {
-				args = append(args, int64(0))
-			}
-			continue
-		case Select:
-			ok := false
-			for _, o := range f.Options {
-				ok = ok || o == v
-			}
-			if !ok {
-				return nil, fmt.Errorf("Pick a valid %s.", strings.ToLower(f.Label))
-			}
-		case Color:
-			if !colorRe.MatchString(v) {
-				return nil, fmt.Errorf("%s must be a hex color like #e8643c.", f.Label)
-			}
-		case URL:
-			if v != "" {
-				u, err := url.Parse(v)
-				if err != nil || (u.Scheme != "https" && u.Scheme != "http" && u.Scheme != "mailto" && !strings.HasPrefix(v, "/")) {
-					return nil, fmt.Errorf("%s must be an http(s) URL or a /path.", f.Label)
-				}
-			}
-		case Lines:
-			v = strings.Join(content.Lines(v), "\n")
-		case DateTime:
-			if v != "" {
-				t, err := parseDateTime(v)
-				if err != nil {
-					return nil, fmt.Errorf("%s must be a date like 2026-12-18 or 2026-12-18T10:00:00Z.", f.Label)
-				}
-				v = t.UTC().Format(dbTimeLayout)
-			}
+			args = append(args, v)
 		}
-		if v == "" && !f.Opt {
-			return nil, fmt.Errorf("%s is required.", f.Label)
-		}
-		args = append(args, v)
 	}
 	return args, nil
+}
+
+// parseValue validates one posted value for f.
+func parseValue(f Field, raw string) (any, error) {
+	v := strings.TrimSpace(strings.ReplaceAll(raw, "\r\n", "\n"))
+	switch f.Kind {
+	case Int:
+		n, err := strconv.ParseInt(v, 10, 64)
+		if err != nil {
+			return nil, fmt.Errorf("%s must be a whole number.", f.Label)
+		}
+		if f.Col == "pct" && (n < 0 || n > 100) {
+			return nil, errors.New("Percent must be between 0 and 100.")
+		}
+		return n, nil
+	case Bool:
+		if v == "1" || v == "on" {
+			return int64(1), nil
+		}
+		return int64(0), nil
+	case Select:
+		if !slices.Contains(f.Options, v) {
+			return nil, fmt.Errorf("Pick a valid %s.", strings.ToLower(f.Label))
+		}
+	case Color:
+		if !colorRe.MatchString(v) {
+			return nil, fmt.Errorf("%s must be a hex color like #e8643c.", f.Label)
+		}
+	case URL:
+		if v != "" {
+			u, err := url.Parse(v)
+			if err != nil || (u.Scheme != "https" && u.Scheme != "http" && u.Scheme != "mailto" && !strings.HasPrefix(v, "/")) {
+				return nil, fmt.Errorf("%s must be an http(s) URL or a /path.", f.Label)
+			}
+		}
+	case Lines:
+		v = strings.Join(content.Lines(v), "\n")
+	case Month:
+		if _, _, ok := i18n.ParseMonth(v); v != "" && !ok {
+			return nil, fmt.Errorf("%s must be a month like 2026-10.", f.Label)
+		}
+	case DateTime:
+		if v != "" {
+			t, err := parseDateTime(v)
+			if err != nil {
+				return nil, fmt.Errorf("%s must be a date like 2026-12-18 or 2026-12-18T10:00:00Z.", f.Label)
+			}
+			v = t.UTC().Format(dbTimeLayout)
+		}
+	}
+	if v == "" && !f.Opt {
+		return nil, fmt.Errorf("%s is required.", f.Label)
+	}
+	return v, nil
+}
+
+// argMap pairs parseForm's args with their columns.
+func argMap(res *Resource, args []any) map[string]any {
+	cols := res.cols()
+	m := make(map[string]any, len(cols))
+	for i, c := range cols {
+		m[c] = args[i]
+	}
+	return m
 }
 
 func (a *Admin) save(w http.ResponseWriter, r *http.Request) {
@@ -411,8 +453,7 @@ func (a *Admin) save(w http.ResponseWriter, r *http.Request) {
 	}
 	// On failure, re-render the form with what was posted so nothing is lost.
 	fail := func(msg string) {
-		row := Row{Vals: map[string]string{}}
-		row.ID, _ = strconv.ParseInt(r.PathValue("id"), 10, 64)
+		row := Row{ID: r.PathValue("id"), Vals: map[string]string{}}
 		for _, c := range res.cols() {
 			row.Vals[c] = r.PostForm.Get(c)
 		}
@@ -429,7 +470,6 @@ func (a *Admin) save(w http.ResponseWriter, r *http.Request) {
 	cols := res.cols()
 	ctx := r.Context()
 	idStr := r.PathValue("id")
-	var id int64
 
 	if idStr == "" {
 		if res.NoCreate {
@@ -437,10 +477,11 @@ func (a *Admin) save(w http.ResponseWriter, r *http.Request) {
 			return
 		}
 		ph := strings.TrimSuffix(strings.Repeat("?, ", len(cols)), ", ")
-		err = a.cfg.DB.W.QueryRowContext(ctx,
-			"INSERT INTO "+res.Table+" ("+strings.Join(cols, ", ")+") VALUES ("+ph+") RETURNING id", args...).Scan(&id)
+		_, err = a.cfg.DB.W.ExecContext(ctx,
+			"INSERT INTO "+res.Table+" ("+strings.Join(cols, ", ")+") VALUES ("+ph+")", args...)
 	} else {
-		if id, err = strconv.ParseInt(idStr, 10, 64); err != nil {
+		id, ok := res.pkArg(idStr)
+		if !ok {
 			http.NotFound(w, r)
 			return
 		}
@@ -450,7 +491,7 @@ func (a *Admin) save(w http.ResponseWriter, r *http.Request) {
 		}
 		var n int64
 		var result sql.Result
-		result, err = a.cfg.DB.W.ExecContext(ctx, "UPDATE "+res.Table+" SET "+strings.Join(sets, ", ")+" WHERE id = ?", append(args, id)...)
+		result, err = a.cfg.DB.W.ExecContext(ctx, "UPDATE "+res.Table+" SET "+strings.Join(sets, ", ")+" WHERE "+res.pk()+" = ?", append(args, id)...)
 		if err == nil {
 			n, _ = result.RowsAffected()
 			if n == 0 {
@@ -476,8 +517,8 @@ func (a *Admin) remove(w http.ResponseWriter, r *http.Request) {
 	if res == nil {
 		return
 	}
-	id, err := strconv.ParseInt(r.PathValue("id"), 10, 64)
-	if err != nil {
+	id, ok := res.pkArg(r.PathValue("id"))
+	if !ok || res.NoDelete {
 		http.NotFound(w, r)
 		return
 	}
@@ -486,7 +527,7 @@ func (a *Admin) remove(w http.ResponseWriter, r *http.Request) {
 		redirectFlash(w, r, "/admin/"+res.Slug, "err", "Delete not confirmed.")
 		return
 	}
-	if _, err := a.cfg.DB.W.ExecContext(r.Context(), "DELETE FROM "+res.Table+" WHERE id = ?", id); err != nil {
+	if _, err := a.cfg.DB.W.ExecContext(r.Context(), "DELETE FROM "+res.Table+" WHERE "+res.pk()+" = ?", id); err != nil {
 		a.cfg.OnError(w, r, err)
 		return
 	}
@@ -503,6 +544,8 @@ func (a *Admin) settingsPage(w http.ResponseWriter, r *http.Request) {
 	}
 	for _, kv := range rows {
 		vals[kv.Key] = kv.Value
+		vals[i18n.ES.Col(kv.Key)] = kv.ValueEs
+		vals[i18n.AR.Col(kv.Key)] = kv.ValueAr
 	}
 	resume := ""
 	if a.cfg.Resume != nil {
@@ -542,7 +585,8 @@ func (a *Admin) settingsPost(w http.ResponseWriter, r *http.Request) {
 		redirectFlash(w, r, "/admin/settings", "err", err.Error())
 		return
 	}
-	if tz := settingArg(args, "time_zone"); tz != "" {
+	vals := argMap(fake, args)
+	if tz, _ := vals["time_zone"].(string); tz != "" {
 		if _, err := time.LoadLocation(tz); err != nil {
 			redirectFlash(w, r, "/admin/settings", "err", "Unknown time zone: "+tz)
 			return
@@ -555,10 +599,16 @@ func (a *Admin) settingsPost(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	defer tx.Rollback()
-	for i, f := range SettingKeys {
+	for _, f := range SettingKeys {
+		// Settings without translations keep empty value_es / value_ar.
+		es, ar := vals[i18n.ES.Col(f.Col)], vals[i18n.AR.Col(f.Col)]
+		if !f.I18n {
+			es, ar = "", ""
+		}
 		if _, err := tx.ExecContext(ctx,
-			"INSERT INTO settings (key, value) VALUES (?, ?) ON CONFLICT (key) DO UPDATE SET value = excluded.value",
-			f.Col, args[i]); err != nil {
+			`INSERT INTO settings (key, value, value_es, value_ar) VALUES (?, ?, ?, ?)
+			ON CONFLICT (key) DO UPDATE SET value = excluded.value, value_es = excluded.value_es, value_ar = excluded.value_ar`,
+			f.Col, vals[f.Col], es, ar); err != nil {
 			a.cfg.OnError(w, r, err)
 			return
 		}
@@ -569,17 +619,6 @@ func (a *Admin) settingsPost(w http.ResponseWriter, r *http.Request) {
 	}
 	a.reload(ctx)
 	redirectFlash(w, r, "/admin/settings", "ok", "Saved.")
-}
-
-// settingArg returns the parsed value of a SettingKeys column by name.
-func settingArg(args []any, col string) string {
-	for i, f := range SettingKeys {
-		if f.Col == col {
-			v, _ := args[i].(string)
-			return v
-		}
-	}
-	panic("admin: unknown setting " + col)
 }
 
 func (a *Admin) reload(ctx context.Context) {

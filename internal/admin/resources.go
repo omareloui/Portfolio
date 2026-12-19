@@ -1,5 +1,11 @@
 package admin
 
+import (
+	"strings"
+
+	"github.com/omareloui/portfolio/internal/i18n"
+)
+
 // Field kinds understood by the generic form.
 const (
 	Text     = "text"
@@ -11,6 +17,7 @@ const (
 	Color    = "color"
 	URL      = "url"
 	DateTime = "datetime" // RFC3339 or YYYY-MM-DD, stored as UTC "2006-01-02T15:04:05Z"
+	Month    = "month"    // YYYY-MM, shown per language on the site
 )
 
 type Field struct {
@@ -20,17 +27,68 @@ type Field struct {
 	Options []string
 	Hint    string
 	Opt     bool // may be empty
+	// I18n fields also have <col>_es and <col>_ar columns. Only English is
+	// required; empty translations fall back to it on the site.
+	I18n bool
+}
+
+// cols is the field's columns: just Col, or Col plus one per translation.
+func (f Field) cols() []string {
+	if !f.I18n {
+		return []string{f.Col}
+	}
+	out := []string{f.Col}
+	for _, l := range i18n.Translated {
+		out = append(out, l.Col(f.Col))
+	}
+	return out
 }
 
 type Resource struct {
 	Slug     string
 	Title    string
 	Table    string
+	PK       string // primary key column (default "id", an integer)
 	Fields   []Field
 	List     []string // columns shown in the list view
 	Ordered  bool     // has a `pos` column
 	NoCreate bool
+	NoDelete bool
 	OrderBy  string
+	// Describe returns extra help for a row's edit page (optional).
+	Describe func(id string) string
+}
+
+func (r *Resource) pk() string {
+	if r.PK == "" {
+		return "id"
+	}
+	return r.PK
+}
+
+// hasI18n reports whether any field is translatable.
+func (r *Resource) hasI18n() bool {
+	for _, f := range r.Fields {
+		if f.I18n {
+			return true
+		}
+	}
+	return false
+}
+
+// missing lists the languages where a translatable field has English text
+// but no translation.
+func (r *Resource) missing(row Row) []i18n.Lang {
+	var out []i18n.Lang
+	for _, l := range i18n.Translated {
+		for _, f := range r.Fields {
+			if f.I18n && strings.TrimSpace(row.Vals[f.Col]) != "" && strings.TrimSpace(row.Vals[l.Col(f.Col)]) == "" {
+				out = append(out, l)
+				break
+			}
+		}
+	}
+	return out
 }
 
 func (r *Resource) field(col string) *Field {
@@ -45,6 +103,12 @@ func (r *Resource) field(col string) *Field {
 // Resources is the whole admin surface. Column names here are the only
 // identifiers ever interpolated into SQL.
 var Resources = []*Resource{
+	{
+		Slug: "ui", Title: "Site text", Table: "ui_text", PK: "key", NoCreate: true, NoDelete: true, OrderBy: "key",
+		List:     []string{"key", "value"},
+		Fields:   []Field{{Col: "value", Label: "Text", Kind: Textarea, I18n: true}},
+		Describe: describeUIText,
+	},
 	{
 		Slug: "guestbook", Title: "Guestbook", Table: "guestbook", NoCreate: true, OrderBy: "id DESC",
 		List: []string{"name", "message", "hearts", "hidden", "created_at"},
@@ -61,8 +125,8 @@ var Resources = []*Resource{
 		Slug: "now", Title: "Now", Table: "now_lines", Ordered: true,
 		List: []string{"pos", "text", "link_label"},
 		Fields: []Field{
-			{Col: "text", Label: "Text", Kind: Text},
-			{Col: "link_label", Label: "Link label", Kind: Text, Opt: true},
+			{Col: "text", Label: "Text", Kind: Text, I18n: true},
+			{Col: "link_label", Label: "Link label", Kind: Text, Opt: true, I18n: true},
 			{Col: "link_href", Label: "Link URL", Kind: URL, Opt: true},
 		},
 	},
@@ -71,11 +135,11 @@ var Resources = []*Resource{
 		List: []string{"pos", "company", "title", "from_date", "to_date"},
 		Fields: []Field{
 			{Col: "company", Label: "Company", Kind: Text},
-			{Col: "title", Label: "Title", Kind: Text},
-			{Col: "from_date", Label: "From", Kind: Text, Hint: "e.g. Oct 2026"},
-			{Col: "to_date", Label: "To", Kind: Text, Opt: true, Hint: "Leave empty for the current role."},
+			{Col: "title", Label: "Title", Kind: Text, I18n: true},
+			{Col: "from_date", Label: "From", Kind: Month, Hint: "YYYY-MM, e.g. 2026-10"},
+			{Col: "to_date", Label: "To", Kind: Month, Opt: true, Hint: "YYYY-MM. Leave empty for the current role."},
 			{Col: "link", Label: "Company URL", Kind: URL, Opt: true},
-			{Col: "bullets", Label: "Bullets", Kind: Lines, Opt: true, Hint: "One per line."},
+			{Col: "bullets", Label: "Bullets", Kind: Lines, Opt: true, Hint: "One per line.", I18n: true},
 			{Col: "tech", Label: "Tech", Kind: Lines, Opt: true, Hint: "One per line."},
 		},
 	},
@@ -84,8 +148,8 @@ var Resources = []*Resource{
 		List: []string{"pos", "title", "subtitle"},
 		Fields: []Field{
 			{Col: "title", Label: "Title", Kind: Text},
-			{Col: "subtitle", Label: "Subtitle", Kind: Text, Opt: true},
-			{Col: "description", Label: "Description", Kind: Textarea, Opt: true},
+			{Col: "subtitle", Label: "Subtitle", Kind: Text, Opt: true, I18n: true},
+			{Col: "description", Label: "Description", Kind: Textarea, Opt: true, I18n: true},
 			{Col: "tone", Label: "Tone", Kind: Color},
 			{Col: "link", Label: "Live URL", Kind: URL, Opt: true},
 			{Col: "github", Label: "Source URL", Kind: URL, Opt: true},
@@ -98,8 +162,8 @@ var Resources = []*Resource{
 		List: []string{"pos", "title", "visible"},
 		Fields: []Field{
 			{Col: "slug", Label: "Slug", Kind: Text},
-			{Col: "title", Label: "Title", Kind: Text},
-			{Col: "blurb", Label: "Blurb", Kind: Text, Opt: true},
+			{Col: "title", Label: "Title", Kind: Text, I18n: true},
+			{Col: "blurb", Label: "Blurb", Kind: Text, Opt: true, I18n: true},
 			{Col: "items", Label: "Items", Kind: Lines, Opt: true, Hint: "One per line."},
 			{Col: "visible", Label: "Visible on the home page", Kind: Bool},
 		},
@@ -116,10 +180,10 @@ var Resources = []*Resource{
 		Slug: "hobbies", Title: "Hobbies", Table: "hobbies", Ordered: true,
 		List: []string{"pos", "title"},
 		Fields: []Field{
-			{Col: "title", Label: "Title", Kind: Text},
-			{Col: "body", Label: "Body", Kind: Textarea, Opt: true},
+			{Col: "title", Label: "Title", Kind: Text, I18n: true},
+			{Col: "body", Label: "Body", Kind: Textarea, Opt: true, I18n: true},
 			{Col: "tone", Label: "Tone", Kind: Color},
-			{Col: "link_label", Label: "Link label", Kind: Text, Opt: true},
+			{Col: "link_label", Label: "Link label", Kind: Text, Opt: true, I18n: true},
 			{Col: "link_href", Label: "Link URL", Kind: URL, Opt: true},
 		},
 	},
@@ -132,8 +196,8 @@ var Resources = []*Resource{
 		Slug: "languages", Title: "Languages", Table: "languages", Ordered: true,
 		List: []string{"pos", "name", "level", "pct"},
 		Fields: []Field{
-			{Col: "name", Label: "Name", Kind: Text},
-			{Col: "level", Label: "Level", Kind: Text},
+			{Col: "name", Label: "Name", Kind: Text, I18n: true},
+			{Col: "level", Label: "Level", Kind: Text, I18n: true},
 			{Col: "pct", Label: "Percent", Kind: Int, Hint: "0–100"},
 		},
 	},
@@ -150,14 +214,14 @@ var Resources = []*Resource{
 		List: []string{"pos", "time", "what"},
 		Fields: []Field{
 			{Col: "time", Label: "Time", Kind: Text, Hint: "e.g. 07:30"},
-			{Col: "what", Label: "What", Kind: Text},
+			{Col: "what", Label: "What", Kind: Text, I18n: true},
 		},
 	},
 	{
 		Slug: "plans", Title: "Plans", Table: "plans", Ordered: true,
 		List: []string{"pos", "what", "status"},
 		Fields: []Field{
-			{Col: "what", Label: "What", Kind: Text},
+			{Col: "what", Label: "What", Kind: Text, I18n: true},
 			{Col: "status", Label: "Status", Kind: Select, Options: []string{"done", "ongoing", "planned"}},
 		},
 	},
@@ -166,7 +230,7 @@ var Resources = []*Resource{
 		List: []string{"pos", "value", "label"},
 		Fields: []Field{
 			{Col: "value", Label: "Value", Kind: Int},
-			{Col: "label", Label: "Label", Kind: Text},
+			{Col: "label", Label: "Label", Kind: Text, I18n: true},
 			{Col: "suffix", Label: "Suffix", Kind: Text, Opt: true, Hint: "e.g. +"},
 			{Col: "raw", Label: "Count up from value − 30 (for years)", Kind: Bool},
 		},
@@ -183,13 +247,26 @@ var bySlug = func() map[string]*Resource {
 
 // Settings shown on the settings form, in order.
 var SettingKeys = []Field{
-	{Col: "now_updated", Label: "“Now” updated", Kind: Text, Hint: "e.g. Dec 2026"},
-	{Col: "city", Label: "City", Kind: Text},
-	{Col: "country", Label: "Country", Kind: Text},
+	{Col: "now_updated", Label: "“Now” updated", Kind: Month, Hint: "YYYY-MM, e.g. 2026-12"},
+	{Col: "city", Label: "City", Kind: Text, I18n: true},
+	{Col: "country", Label: "Country", Kind: Text, I18n: true},
 	{Col: "time_zone", Label: "Time zone", Kind: Text, Hint: "IANA name, e.g. Africa/Cairo"},
-	{Col: "job_title", Label: "Job title (SEO)", Kind: Text},
+	{Col: "job_title", Label: "Job title (SEO)", Kind: Text, I18n: true},
 	{Col: "contact_email", Label: "Contact email", Kind: Text, Opt: true},
 	{Col: "phone", Label: "Phone", Kind: Text, Opt: true},
 	{Col: "resume_url", Label: "Resume PDF URL", Kind: URL, Opt: true, Hint: "Fetched hourly and served at /resume."},
 	{Col: "personal_disabled", Label: "Hide personal page", Kind: Bool, Hint: "/personal returns 404 and every link to it disappears."},
+}
+
+// describeUIText explains a site-copy key on its edit page.
+func describeUIText(key string) string {
+	d, ok := i18n.Defaults[key]
+	if !ok {
+		return "No longer used by the site."
+	}
+	help := "Built-in English: " + d.EN
+	if d.Note != "" {
+		help = d.Note + ". " + help
+	}
+	return help
 }

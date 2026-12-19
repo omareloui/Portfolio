@@ -20,6 +20,7 @@ import (
 
 	"github.com/omareloui/portfolio/internal/assets"
 	"github.com/omareloui/portfolio/internal/content"
+	"github.com/omareloui/portfolio/internal/i18n"
 	"github.com/omareloui/portfolio/internal/view"
 )
 
@@ -171,30 +172,33 @@ func etagMatch(header, etag string) bool {
 	return false
 }
 
-// pageComponents builds the cacheable pages from a snapshot.
-func (s *Server) pageComponents(snap *content.Snapshot, year int) map[string]templ.Component {
-	base := view.Page{CSS: s.assets.Manifest["main.css"], JS: s.assets.Manifest["main.js"], Year: year, ScrollTop: true}
+// pageComponents builds the cacheable pages for every language, keyed by
+// their localized path ("/", "/es/personal", …).
+func (s *Server) pageComponents(all content.Snapshots, year int) map[string]templ.Component {
+	pages := make(map[string]templ.Component, 3*len(i18n.All))
+	for _, l := range i18n.All {
+		snap := all[l]
+		base := view.Page{Lang: l, CSS: s.assets.Manifest["main.css"], JS: s.assets.Manifest["main.js"], Year: year, ScrollTop: true}
 
-	home := base
-	home.Path = "/"
-	home.Gallery = true
+		home := base
+		home.Path = "/"
+		home.Gallery = true
 
-	personal := base
-	personal.Path = "/personal"
-	personal.Title = "Off the clock | Omar Eloui"
-	personal.Description = "The personal side of Omar Eloui: leatherwork, languages, NixOS and Neovim, and what he's working toward."
+		personal := base
+		personal.Path = "/personal"
+		personal.Title = snap.T("personal.title")
+		personal.Description = snap.T("personal.description")
 
-	gb := base
-	gb.Path = "/guestbook"
-	gb.Title = "Guestbook | Omar Eloui"
-	gb.Description = "Leave a note on Omar Eloui's guestbook — say hi, share a tip, or just prove you were here."
+		gb := base
+		gb.Path = "/guestbook"
+		gb.Title = snap.T("guestbook.title")
+		gb.Description = snap.T("guestbook.description")
 
-	pages := map[string]templ.Component{
-		"/":          view.Home(home, snap, view.HomeExtra{ResumeLabel: s.resume.label()}),
-		"/guestbook": view.Guestbook(gb, snap),
-	}
-	if !snap.Settings.PersonalDisabled {
-		pages["/personal"] = view.Personal(personal, snap)
+		pages[l.Href("/")] = view.Home(home, snap, view.HomeExtra{ResumeLabel: s.resume.label(snap)})
+		pages[l.Href("/guestbook")] = view.Guestbook(gb, snap)
+		if !snap.Settings.PersonalDisabled {
+			pages[l.Href("/personal")] = view.Personal(personal, snap)
+		}
 	}
 	return pages
 }

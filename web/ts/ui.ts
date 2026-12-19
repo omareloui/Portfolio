@@ -19,6 +19,10 @@ export function initScrollTop() {
   update();
 }
 
+/** Fill `{name}` placeholders in a translated string from the page. */
+export const fill = (s: string, vars: Record<string, string>) =>
+  s.replace(/\{(\w+)\}/g, (m, k: string) => vars[k] ?? m);
+
 /** Home vs. visitor clock. The home time zone comes from `data-tz`. */
 export function initClock() {
   const root = document.querySelector<HTMLElement>(".clock");
@@ -103,9 +107,10 @@ export function initClock() {
     if (diff > 720) diff -= 1440;
     if (diff < -720) diff += 1440;
     const h = Math.abs(diff) / 60;
-    const label = Number.isInteger(h) ? `${h}h` : `${h.toFixed(1)}h`;
+    const label = fill(root.dataset.hours ?? "{n}h", { n: Number.isInteger(h) ? String(h) : h.toFixed(1) });
+    const t = root.dataset;
     $('[data-clock="diff"]').textContent =
-      diff === 0 ? "Same time as you" : diff > 0 ? `${label} ahead of you` : `${label} behind you`;
+      diff === 0 ? (t.same ?? "") : fill((diff > 0 ? t.ahead : t.behind) ?? "{d}", { d: label });
   }
 
   render();
@@ -125,11 +130,11 @@ export function initHome() {
   copy?.addEventListener("click", async () => {
     try {
       await navigator.clipboard.writeText(copy.dataset.copy!);
-      copy.textContent = "Copied ✓";
+      copy.textContent = copy.dataset.copied ?? "";
     } catch {
-      copy.textContent = "Couldn't copy";
+      copy.textContent = copy.dataset.failed ?? "";
     }
-    setTimeout(() => (copy.textContent = "Copy"), 2000);
+    setTimeout(() => (copy.textContent = copy.dataset.label ?? ""), 2000);
   });
 }
 
@@ -177,7 +182,7 @@ export function initGallery() {
   function show() {
     const img = document.createElement("img");
     img.src = srcs[index - 1]!;
-    img.alt = "a preview image of one of my projects";
+    img.alt = wrapper!.dataset.imgAlt ?? "";
     image!.replaceChildren(img);
     current!.textContent = pad(index);
     wrapper!.classList.toggle("gallery--start", index === 1);
@@ -221,9 +226,13 @@ export function initGallery() {
   wrapper.querySelector(".buttons__prev")?.addEventListener("click", () => step(-1));
   wrapper.querySelector(".buttons__close")?.addEventListener("click", close);
 
+  // Arrow keys follow the reading direction; h/l stay vim-style.
+  const fwd = document.documentElement.dir === "rtl" ? -1 : 1;
   addEventListener("keyup", e => {
     if (e.code === "Escape") close();
-    else if (e.code === "ArrowRight" || e.code === "KeyL") step(1);
-    else if (e.code === "ArrowLeft" || e.code === "KeyH") step(-1);
+    else if (e.code === "ArrowRight") step(fwd);
+    else if (e.code === "ArrowLeft") step(-fwd);
+    else if (e.code === "KeyL") step(1);
+    else if (e.code === "KeyH") step(-1);
   });
 }

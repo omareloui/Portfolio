@@ -16,6 +16,7 @@ import (
 	"unicode/utf8"
 
 	"github.com/omareloui/portfolio/internal/db"
+	"github.com/omareloui/portfolio/internal/i18n"
 	"github.com/omareloui/portfolio/internal/view"
 )
 
@@ -28,8 +29,11 @@ const (
 // Note colors, picked server-side so visitors can't inject CSS.
 var noteTones = []string{"#e8643c", "#d9b56b", "#2fa39a", "#5b8def", "#b07a4a", "#c26bd9", "#e85050", "#4ade80"}
 
-func gbRedirect(w http.ResponseWriter, r *http.Request, errMsg string) {
-	target := "/guestbook?error=" + url.QueryEscape(errMsg) + "#sign"
+// gbRedirect sends the visitor back to the guestbook in their language with
+// the site-copy message for key.
+func (s *Server) gbRedirect(w http.ResponseWriter, r *http.Request, lang i18n.Lang, key string, kv ...string) {
+	msg := s.store.Get(lang).Tf(key, kv...)
+	target := lang.Href("/guestbook") + "?error=" + url.QueryEscape(msg) + "#sign"
 	http.Redirect(w, r, target, http.StatusSeeOther)
 }
 
@@ -63,13 +67,15 @@ func cleanText(s string, oneLine bool) string {
 func (s *Server) handleSign(w http.ResponseWriter, r *http.Request) {
 	r.Body = http.MaxBytesReader(w, r.Body, 8<<10)
 	if err := r.ParseForm(); err != nil {
-		gbRedirect(w, r, "That note was too long.")
+		s.gbRedirect(w, r, i18n.EN, "gb.err_form")
 		return
 	}
+	lang := i18n.Parse(r.PostForm.Get("lang"))
+	gbPath := lang.Href("/guestbook")
 
 	// Honeypot: humans never see this field. Pretend it worked.
 	if r.PostForm.Get("website") != "" {
-		http.Redirect(w, r, "/guestbook?signed=1", http.StatusSeeOther)
+		http.Redirect(w, r, gbPath+"?signed=1", http.StatusSeeOther)
 		return
 	}
 
@@ -77,16 +83,16 @@ func (s *Server) handleSign(w http.ResponseWriter, r *http.Request) {
 	msg := cleanText(r.PostForm.Get("message"), false)
 	switch {
 	case name == "" || msg == "":
-		gbRedirect(w, r, "Both a name and a message, please.")
+		s.gbRedirect(w, r, lang, "gb.err_missing")
 		return
 	case utf8.RuneCountInString(name) > view.MaxNameLen:
-		gbRedirect(w, r, "That name is a bit long.")
+		s.gbRedirect(w, r, lang, "gb.err_name")
 		return
 	case utf8.RuneCountInString(msg) > view.MaxMessageLen:
-		gbRedirect(w, r, "Keep it under 280 characters.")
+		s.gbRedirect(w, r, lang, "gb.err_message", "n", strconv.Itoa(view.MaxMessageLen))
 		return
 	case strings.Count(strings.ToLower(msg), "http") > maxLinksPerNote || strings.Contains(strings.ToLower(name), "http"):
-		gbRedirect(w, r, "Too many links in there.")
+		s.gbRedirect(w, r, lang, "gb.err_links")
 		return
 	}
 
@@ -99,7 +105,7 @@ func (s *Server) handleSign(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	if n >= signsPerHour && !s.sessions.IsAdmin(r) {
-		gbRedirect(w, r, "You've signed a lot already. Try again in an hour.")
+		s.gbRedirect(w, r, lang, "gb.err_rate")
 		return
 	}
 
@@ -112,7 +118,7 @@ func (s *Server) handleSign(w http.ResponseWriter, r *http.Request) {
 	if err := s.store.Reload(ctx); err != nil {
 		slog.Error("reload after sign", "err", err)
 	}
-	http.Redirect(w, r, "/guestbook?signed=1#note-"+strconv.FormatInt(id, 10), http.StatusSeeOther)
+	http.Redirect(w, r, gbPath+"?signed=1#note-"+strconv.FormatInt(id, 10), http.StatusSeeOther)
 }
 
 type heartState struct {
@@ -215,7 +221,8 @@ func (s *Server) handleHeart(w http.ResponseWriter, r *http.Request) {
 		writeJSON(w, map[string]any{"id": id, "count": count, "mine": mine, "owner": owner})
 		return
 	}
-	http.Redirect(w, r, "/guestbook#note-"+strconv.FormatInt(id, 10), http.StatusSeeOther)
+	lang := i18n.Parse(r.PostFormValue("lang"))
+	http.Redirect(w, r, lang.Href("/guestbook")+"#note-"+strconv.FormatInt(id, 10), http.StatusSeeOther)
 }
 
 func (s *Server) toggleVoterHeart(r *http.Request, id int64, voter string) (count int64, mine bool, err error) {

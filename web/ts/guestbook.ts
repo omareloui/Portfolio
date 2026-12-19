@@ -1,3 +1,5 @@
+import { fill } from "./ui";
+
 // Guestbook: live heart counts + progressive-enhanced heart toggling.
 // Everything works without JS (plain form POSTs); this just avoids reloads
 // and patches the counts, since the page itself is served from a cache.
@@ -20,7 +22,8 @@ export function initGuestbook() {
     if (num) num.textContent = String(count);
     if (btn) {
       btn.setAttribute("aria-pressed", String(mine));
-      btn.setAttribute("aria-label", `${mine ? "Unlike" : "Like"} this note (${count} hearts)`);
+      const label = (mine ? btn.dataset.unlike : btn.dataset.like) ?? "{n}";
+      btn.setAttribute("aria-label", fill(label, { n: String(count) }));
     }
     if (ownerBadge) ownerBadge.hidden = !owner;
   }
@@ -65,7 +68,8 @@ export function initGuestbook() {
   const left = document.querySelector<HTMLElement>("[data-chars-left]");
   if (msg && left) {
     const max = msg.maxLength;
-    const update = () => (left.textContent = `${max - msg.value.length} left`);
+    const format = left.dataset.charsLeft ?? "{n}";
+    const update = () => (left.textContent = fill(format, { n: String(max - msg.value.length) }));
     msg.addEventListener("input", update);
     update();
   }

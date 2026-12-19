@@ -13,6 +13,8 @@ import (
 	"strconv"
 	"sync"
 	"time"
+
+	"github.com/omareloui/portfolio/internal/content"
 )
 
 const (
@@ -42,13 +44,13 @@ func newResume(onChange func()) *resume {
 	return &resume{client: &http.Client{Timeout: 20 * time.Second}, onChange: onChange}
 }
 
-func (rs *resume) label() string {
+func (rs *resume) label(s *content.Snapshot) string {
 	rs.mu.RLock()
 	defer rs.mu.RUnlock()
 	if len(rs.pdf) == 0 {
-		return "Download PDF"
+		return s.T("resume.download")
 	}
-	return fmt.Sprintf("Download PDF · %d KB", (len(rs.pdf)+512)/1024)
+	return s.Tf("resume.download_size", "kb", strconv.Itoa((len(rs.pdf)+512)/1024))
 }
 
 // setURL updates the source and refetches when it changed.

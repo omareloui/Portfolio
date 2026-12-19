@@ -90,7 +90,7 @@
 .card__arrow {
   position: absolute;
   top: clamp(1.1rem, 3vw, 1.5rem);
-  right: clamp(1.2rem, 3vw, 1.6rem);
+  inset-inline-end: clamp(1.2rem, 3vw, 1.6rem);
   font-family: var(--font-pixel);
   font-size: 1.4rem;
   line-height: 1;
@@ -123,7 +123,9 @@
 /* }}} */
 
 /* Marquee {{{ */
+/* Items scroll the same way in every language. */
 .marquee {
+  direction: ltr;
   grid-column: 1 / -1;
   overflow: hidden;
   padding-block: 0.6rem;
@@ -434,7 +436,7 @@
   .gallery__state {
     position: absolute;
     top: 20px;
-    left: 20px;
+    inset-inline-start: 20px;
     font: 400 0.85rem var(--font-pixel);
     padding: 0.45rem 0.9rem;
     font-variant-numeric: tabular-nums;
@@ -473,15 +475,18 @@
   }
 
   .buttons__next {
-    right: 20px;
+    inset-inline-end: 20px;
   }
   .buttons__prev {
-    left: 20px;
+    inset-inline-start: 20px;
+  }
+  [dir="rtl"] & :is(.buttons__next, .buttons__prev) svg {
+    scale: -1 1;
   }
 
   .buttons__close {
     top: 20px;
-    right: 20px;
+    inset-inline-end: 20px;
     padding: 8px !important;
   }
 }

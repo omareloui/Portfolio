@@ -5,12 +5,14 @@
 package db
 
 type Counter struct {
-	ID     int64
-	Pos    int64
-	Value  int64
-	Label  string
-	Raw    int64
-	Suffix string
+	ID      int64
+	Pos     int64
+	Value   int64
+	Label   string
+	LabelEs string
+	LabelAr string
+	Raw     int64
+	Suffix  string
 }
 
 type Greeting struct {
@@ -37,49 +39,69 @@ type Heart struct {
 }
 
 type Hobby struct {
-	ID        int64
-	Pos       int64
-	Title     string
-	Body      string
-	Tone      string
-	LinkLabel string
-	LinkHref  string
+	ID          int64
+	Pos         int64
+	Title       string
+	TitleEs     string
+	TitleAr     string
+	Body        string
+	BodyEs      string
+	BodyAr      string
+	Tone        string
+	LinkLabel   string
+	LinkLabelEs string
+	LinkLabelAr string
+	LinkHref    string
 }
 
 type Language struct {
-	ID    int64
-	Pos   int64
-	Name  string
-	Level string
-	Pct   int64
+	ID      int64
+	Pos     int64
+	Name    string
+	NameEs  string
+	NameAr  string
+	Level   string
+	LevelEs string
+	LevelAr string
+	Pct     int64
 }
 
 type NowLine struct {
-	ID        int64
-	Pos       int64
-	Text      string
-	LinkLabel string
-	LinkHref  string
+	ID          int64
+	Pos         int64
+	Text        string
+	TextEs      string
+	TextAr      string
+	LinkLabel   string
+	LinkLabelEs string
+	LinkLabelAr string
+	LinkHref    string
 }
 
 type Plan struct {
 	ID     int64
 	Pos    int64
 	What   string
+	WhatEs string
+	WhatAr string
 	Status string
 }
 
 type Project struct {
-	ID           int64
-	Pos          int64
-	Title        string
-	Subtitle     string
-	Description  string
-	Tone         string
-	Link         string
-	Github       string
-	Images       string
-	Technologies string
+	ID            int64
+	Pos           int64
+	Title         string
+	Subtitle      string
+	SubtitleEs    string
+	SubtitleAr    string
+	Description   string
+	DescriptionEs string
+	DescriptionAr string
+	Tone          string
+	Link          string
+	Github        string
+	Images        string
+	Technologies  string
 }
 
 type Quote struct {
@@ -89,15 +111,19 @@ type Quote struct {
 }
 
 type Routine struct {
-	ID   int64
-	Pos  int64
-	Time string
-	What string
+	ID     int64
+	Pos    int64
+	Time   string
+	What   string
+	WhatEs string
+	WhatAr string
 }
 
 type Setting struct {
-	Key   string
-	Value string
+	Key     string
+	Value   string
+	ValueEs string
+	ValueAr string
 }
 
 type Setup struct {
@@ -119,19 +145,34 @@ type TechGroup struct {
 	Pos     int64
 	Slug    string
 	Title   string
+	TitleEs string
+	TitleAr string
 	Blurb   string
+	BlurbEs string
+	BlurbAr string
 	Items   string
 	Visible int64
 }
 
+type UiText struct {
+	Key     string
+	Value   string
+	ValueEs string
+	ValueAr string
+}
+
 type Work struct {
-	ID       int64
-	Pos      int64
-	FromDate string
-	ToDate   string
-	Title    string
-	Company  string
-	Link     string
-	Bullets  string
-	Tech     string
+	ID        int64
+	Pos       int64
+	FromDate  string
+	ToDate    string
+	Title     string
+	TitleEs   string
+	TitleAr   string
+	Company   string
+	Link      string
+	Bullets   string
+	BulletsEs string
+	BulletsAr string
+	Tech      string
 }

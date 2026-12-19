@@ -2,7 +2,7 @@
 -- Admin CRUD is metadata-driven (see internal/admin/resources.go).
 
 -- name: ListSettings :many
-SELECT key, value FROM settings;
+SELECT * FROM settings;
 
 -- name: ListSocials :many
 SELECT * FROM socials ORDER BY pos, id;
@@ -88,3 +88,9 @@ SELECT hearts, owner_hearted FROM guestbook WHERE id = ? AND hidden = 0;
 
 -- name: RecentGuestbookByIP :one
 SELECT count(*) FROM guestbook WHERE ip_hash = ? AND created_at > ?;
+
+-- name: ListUIText :many
+SELECT * FROM ui_text;
+
+-- name: EnsureUIText :exec
+INSERT OR IGNORE INTO ui_text (key, value, value_es, value_ar) VALUES (?, ?, ?, ?);

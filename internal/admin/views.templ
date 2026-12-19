@@ -1,6 +1,10 @@
 package admin
 
-import "strconv"
+import (
+	"strconv"
+
+	"github.com/omareloui/portfolio/internal/i18n"
+)
 
 type Chrome struct {
 	Title string
@@ -138,6 +142,9 @@ templ List(c Chrome, res *Resource, rows []Row, msg, kind string) {
 						for _, col := range res.List {
 							<th>{ colLabel(res, col) }</th>
 						}
+						if res.hasI18n() {
+							<th>Translations</th>
+						}
 						<th></th>
 					</tr>
 				</thead>
@@ -147,9 +154,16 @@ templ List(c Chrome, res *Resource, rows []Row, msg, kind string) {
 							for _, col := range res.List {
 								<td>{ preview(row.Vals[col]) }</td>
 							}
+							if res.hasI18n() {
+								<td>
+									@translationStatus(res.missing(row))
+								</td>
+							}
 							<td class="admin-table__actions">
-								<a class="btn btn--sm" href={ templ.SafeURL("/admin/" + res.Slug + "/" + strconv.FormatInt(row.ID, 10)) }>Edit</a>
-								@deleteButton(res, row.ID)
+								<a class="btn btn--sm" href={ templ.SafeURL("/admin/" + res.Slug + "/" + row.ID) }>Edit</a>
+								if !res.NoDelete {
+									@deleteButton(res, row.ID)
+								}
 							</td>
 						</tr>
 					}
@@ -164,15 +178,37 @@ templ List(c Chrome, res *Resource, rows []Row, msg, kind string) {
 
 // deleteButton is a two-step delete without JS: the first click opens the
 // <details>, the second submits. The handler also requires confirm=yes.
-templ deleteButton(res *Resource, id int64) {
+templ deleteButton(res *Resource, id string) {
 	<details class="confirm-delete">
 		<summary class="btn btn--sm btn--danger">Delete</summary>
-		<form class="inline-form" method="post" action={ templ.SafeURL("/admin/" + res.Slug + "/" + strconv.FormatInt(id, 10) + "/delete") }>
+		<form class="inline-form" method="post" action={ templ.SafeURL("/admin/" + res.Slug + "/" + id + "/delete") }>
 			<input type="hidden" name="confirm" value="yes"/>
 			<span class="muted">Sure?</span>
 			<button class="btn btn--sm btn--danger" type="submit">Yes, delete</button>
 		</form>
 	</details>
+}
+
+// translationStatus marks each translation as complete (✓) or missing (—).
+templ translationStatus(missing []i18n.Lang) {
+	<span class="admin-langs">
+		for _, l := range i18n.Translated {
+			if slicesContains(missing, l) {
+				<span class="admin-lang admin-lang--missing" title={ l.Name() + ": missing" }>{ l.Short() } —</span>
+			} else {
+				<span class="admin-lang" title={ l.Name() + ": done" }>{ l.Short() } ✓</span>
+			}
+		}
+	</span>
+}
+
+func slicesContains(ls []i18n.Lang, l i18n.Lang) bool {
+	for _, x := range ls {
+		if x == l {
+			return true
+		}
+	}
+	return false
 }
 
 func colLabel(res *Resource, col string) string {
@@ -181,6 +217,9 @@ func colLabel(res *Resource, col string) string {
 	}
 	if col == "created_at" {
 		return "Created"
+	}
+	if col == "key" && res.PK == "key" {
+		return "Key"
 	}
 	if f := res.field(col); f != nil {
 		return f.Label
@@ -199,6 +238,12 @@ func preview(s string) string {
 templ Edit(c Chrome, res *Resource, row Row, msg, kind string) {
 	@adminFrame(c, res.Title, res.Slug, msg, kind) {
 		<form class="admin-form" method="post">
+			if res.Describe != nil && row.ID != "" {
+				<div class="field">
+					<label>{ row.ID }</label>
+					<span class="field__hint">{ res.Describe(row.ID) }</span>
+				</div>
+			}
 			if res.Ordered {
 				<div class="field">
 					<label for="f-pos">Order</label>
@@ -207,14 +252,14 @@ templ Edit(c Chrome, res *Resource, row Row, msg, kind string) {
 				</div>
 			}
 			for _, f := range res.Fields {
-				@field(f, row.Vals[f.Col])
+				@field(f, row.Vals)
 			}
 			<div class="admin-form__foot">
 				<button class="btn btn--primary" type="submit">Save</button>
 				<a class="btn" href={ templ.SafeURL("/admin/" + res.Slug) }>Cancel</a>
 			</div>
 		</form>
-		if row.ID != 0 {
+		if row.ID != "" && !res.NoDelete {
 			@deleteButton(res, row.ID)
 		}
 	}
@@ -235,7 +280,7 @@ templ Settings(c Chrome, vals map[string]string, resume, msg, kind string) {
 		}
 		<form class="admin-form" method="post">
 			for _, f := range SettingKeys {
-				@field(f, vals[f.Col])
+				@field(f, vals)
 			}
 			<div class="admin-form__foot">
 				<button class="btn btn--primary" type="submit">Save</button>
@@ -244,39 +289,63 @@ templ Settings(c Chrome, vals map[string]string, resume, msg, kind string) {
 	}
 }
 
-templ field(f Field, v string) {
+// field renders one form field. Translatable fields get one input per
+// language; only English is required.
+templ field(f Field, vals map[string]string) {
 	if f.Kind == Bool {
 		<div class="field field--check">
-			<input id={ "f-" + f.Col } name={ f.Col } type="checkbox" value="1" checked?={ v == "1" }/>
+			<input id={ "f-" + f.Col } name={ f.Col } type="checkbox" value="1" checked?={ vals[f.Col] == "1" }/>
 			<label for={ "f-" + f.Col }>{ f.Label }</label>
 		</div>
 		if f.Hint != "" {
 			<span class="field__hint">{ f.Hint }</span>
 		}
+	} else if f.I18n {
+		<fieldset class="field field--i18n">
+			<legend>{ f.Label }</legend>
+			for _, l := range i18n.All {
+				<div class="field__lang">
+					<label class="field__lang-tag" for={ "f-" + l.Col(f.Col) } title={ l.Name() }>{ l.Short() }</label>
+					@input(f, l.Col(f.Col), vals[l.Col(f.Col)], l != i18n.EN || f.Opt, l)
+				</div>
+			}
+			<span class="field__hint">
+				if f.Hint != "" {
+					{ f.Hint }{ " " }
+				}
+				Empty translations fall back to English.
+			</span>
+		</fieldset>
 	} else {
 		<div class="field">
 			<label for={ "f-" + f.Col }>{ f.Label }</label>
-			switch f.Kind {
-				case Textarea:
-					<textarea id={ "f-" + f.Col } name={ f.Col } rows="4" required?={ !f.Opt }>{ v }</textarea>
-				case Lines:
-					<textarea id={ "f-" + f.Col } name={ f.Col } rows="8" required?={ !f.Opt }>{ v }</textarea>
-				case Int:
-					<input id={ "f-" + f.Col } name={ f.Col } type="number" required value={ v }/>
-				case Color:
-					<input id={ "f-" + f.Col } name={ f.Col } type="text" required pattern="#[0-9a-fA-F]{3,8}" value={ v }/>
-				case Select:
-					<select id={ "f-" + f.Col } name={ f.Col }>
-						for _, o := range f.Options {
-							<option value={ o } selected?={ o == v }>{ o }</option>
-						}
-					</select>
-				default:
-					<input id={ "f-" + f.Col } name={ f.Col } type="text" required?={ !f.Opt } value={ v }/>
-			}
+			@input(f, f.Col, vals[f.Col], f.Opt, i18n.EN)
 			if f.Hint != "" {
 				<span class="field__hint">{ f.Hint }</span>
 			}
 		</div>
+	}
+}
+
+templ input(f Field, name, v string, opt bool, l i18n.Lang) {
+	switch f.Kind {
+		case Textarea:
+			<textarea id={ "f-" + name } name={ name } rows="4" required?={ !opt } lang={ l.HTMLLang() } dir={ l.Dir() }>{ v }</textarea>
+		case Lines:
+			<textarea id={ "f-" + name } name={ name } rows="8" required?={ !opt } lang={ l.HTMLLang() } dir={ l.Dir() }>{ v }</textarea>
+		case Int:
+			<input id={ "f-" + name } name={ name } type="number" required value={ v }/>
+		case Color:
+			<input id={ "f-" + name } name={ name } type="text" required pattern="#[0-9a-fA-F]{3,8}" value={ v }/>
+		case Month:
+			<input id={ "f-" + name } name={ name } type="month" required?={ !opt } pattern="[0-9]{4}-[0-9]{2}" placeholder="YYYY-MM" value={ v }/>
+		case Select:
+			<select id={ "f-" + name } name={ name }>
+				for _, o := range f.Options {
+					<option value={ o } selected?={ o == v }>{ o }</option>
+				}
+			</select>
+		default:
+			<input id={ "f-" + name } name={ name } type="text" required?={ !opt } lang={ l.HTMLLang() } dir={ l.Dir() } value={ v }/>
 	}
 }

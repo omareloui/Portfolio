@@ -19,6 +19,7 @@ import (
 	"github.com/omareloui/portfolio/internal/auth"
 	"github.com/omareloui/portfolio/internal/content"
 	"github.com/omareloui/portfolio/internal/db"
+	"github.com/omareloui/portfolio/internal/i18n"
 	"github.com/omareloui/portfolio/internal/view"
 )
 
@@ -58,7 +59,7 @@ func New(cfg Config, database *db.DB, store *content.Store, as *assets.Server, s
 		reloadCh:   make(chan struct{}, 1),
 	}
 	s.pages = &pageCache{build: func(year int) (map[string]templ.Component, error) {
-		return s.pageComponents(s.store.Get(), year), nil
+		return s.pageComponents(s.store.All(), year), nil
 	}}
 	s.resume = newResume(func() {
 		if err := s.pages.rebuild(context.Background()); err != nil {
@@ -66,28 +67,43 @@ func New(cfg Config, database *db.DB, store *content.Store, as *assets.Server, s
 		}
 	})
 	s.robots = []byte("User-agent: *\nAllow: /\nDisallow: /admin\n\nSitemap: https://omareloui.com/sitemap.xml\n")
-	store.OnChange(func(snap *content.Snapshot) {
+	store.OnChange(func(all content.Snapshots) {
+		snap := all[i18n.EN]
 		s.setSitemap(snap)
 		s.resume.setURL(snap.Settings.ResumeURL)
 		if err := s.pages.rebuild(context.Background()); err != nil {
 			slog.Error("rebuild pages", "err", err)
 		}
 	})
-	s.setSitemap(store.Get())
-	s.resume.setURL(store.Get().Settings.ResumeURL)
+	s.setSitemap(store.Get(i18n.EN))
+	s.resume.setURL(store.Get(i18n.EN).Settings.ResumeURL)
 	return s
 }
 
+// setSitemap lists every page in every language, each with its hreflang
+// alternates.
 func (s *Server) setSitemap(snap *content.Snapshot) {
+	const site = "https://omareloui.com"
+	paths := []string{"/"}
+	if !snap.Settings.PersonalDisabled {
+		paths = append(paths, "/personal")
+	}
+	paths = append(paths, "/guestbook")
+
 	var b strings.Builder
 	b.WriteString(`<?xml version="1.0" encoding="UTF-8"?>
-<urlset xmlns="http://www.sitemaps.org/schemas/sitemap/0.9">
-<url><loc>https://omareloui.com/</loc></url>
+<urlset xmlns="http://www.sitemaps.org/schemas/sitemap/0.9" xmlns:xhtml="http://www.w3.org/1999/xhtml">
 `)
-	if !snap.Settings.PersonalDisabled {
-		b.WriteString("<url><loc>https://omareloui.com/personal</loc></url>\n")
+	for _, p := range paths {
+		for _, l := range i18n.All {
+			b.WriteString("<url><loc>" + site + l.Href(p) + "</loc>")
+			for _, alt := range i18n.All {
+				b.WriteString(`<xhtml:link rel="alternate" hreflang="` + alt.HTMLLang() + `" href="` + site + alt.Href(p) + `"/>`)
+			}
+			b.WriteString("</url>\n")
+		}
 	}
-	b.WriteString("<url><loc>https://omareloui.com/guestbook</loc></url>\n</urlset>\n")
+	b.WriteString("</urlset>\n")
 	body := []byte(b.String())
 	s.sitemap.Store(&body)
 }
@@ -135,9 +151,16 @@ func (s *Server) reloadLoop(ctx context.Context) {
 func (s *Server) Handler() http.Handler {
 	mux := http.NewServeMux()
 
+	// English at /, the others under /es, /ar (trailing slashes redirect
+	// via fallback).
 	mux.HandleFunc("GET /{$}", s.page("/"))
-	mux.HandleFunc("GET /personal", s.page("/personal"))
-	mux.HandleFunc("GET /guestbook", s.page("/guestbook"))
+	for _, l := range i18n.All {
+		if l != i18n.EN {
+			mux.HandleFunc("GET "+l.Prefix(), s.page(l.Href("/")))
+		}
+		mux.HandleFunc("GET "+l.Href("/personal"), s.page(l.Href("/personal")))
+		mux.HandleFunc("GET "+l.Href("/guestbook"), s.page(l.Href("/guestbook")))
+	}
 	mux.HandleFunc("POST /guestbook", s.handleSign)
 	mux.HandleFunc("GET /guestbook/hearts", s.handleHearts)
 	mux.HandleFunc("POST /guestbook/{id}/heart", s.handleHeart)
@@ -207,7 +230,8 @@ func (s *Server) fallback(w http.ResponseWriter, r *http.Request) {
 }
 
 func (s *Server) notFound(w http.ResponseWriter, r *http.Request) {
-	snap := s.store.Get()
+	lang, rest := i18n.FromPath(r.URL.Path)
+	snap := s.store.Get(lang)
 	var q view.Quote
 	if snap.QuoteCount > 0 {
 		if row, err := s.db.RQ.QuoteAt(r.Context(), rand.Int64N(snap.QuoteCount)); err == nil {
@@ -215,7 +239,7 @@ func (s *Server) notFound(w http.ResponseWriter, r *http.Request) {
 		}
 	}
 	page := view.Page{
-		Title: "Page not found | Omar Eloui", Path: r.URL.Path, NoIndex: true, ScrollTop: true,
+		Lang: lang, Title: snap.T("notfound.title"), Path: rest, NoIndex: true, ScrollTop: true,
 		CSS: s.assets.Manifest["main.css"], JS: s.assets.Manifest["main.js"], Year: time.Now().Year(),
 	}
 	w.Header().Set("Content-Type", "text/html; charset=utf-8")

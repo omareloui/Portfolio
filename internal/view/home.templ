@@ -15,41 +15,30 @@ type HomeExtra struct {
 templ Home(p Page, s *content.Snapshot, x HomeExtra) {
 	@Layout(p, s) {
 		<div class="bento">
-			@card(CardProps{Span: 8, SpanMd: 7, Rows: 2, Label: "hello", Class: "hero", Tag: "section", Attrs: map[string]any{"aria-labelledby": "hero-title"}}) {
+			@card(CardProps{Span: 8, SpanMd: 7, Rows: 2, Label: s.T("label.hello"), Class: "hero", Tag: "section", Attrs: map[string]any{"aria-labelledby": "hero-title"}}) {
 				@contours("hero__contours", 11, 18)
 				<h1 id="hero-title" class="hero__title">
-					<span data-scramble>Omar Eloui</span>
+					<span data-scramble>{ s.T("site.name") }</span>
 				</h1>
 				<p class="hero__tag">
-					Senior software engineer who builds{ " " }
-					@scribble("shiny demos")
-					{ " " }reliable backends.
+					@inline(p.Lang, s.T("home.tag"), inlineOpts{})
 				</p>
 				<p class="hero__bio" data-stream>
-					I like the backend side of things — distributed systems, security tooling, and the developer experience that
-					ties it all together. Currently at <a href="https://www.pwc.com" target="_blank" rel="noopener">PwC</a>,
-					previously <a href="https://www.orangecyberdefense.com" target="_blank" rel="noopener">Orange Cyberdefense</a> and
-					a bank's worth of Go microservices. I started out studying languages, fell for code in 2017, and never left. Off
-					the clock I
-					if s.Settings.PersonalDisabled {
-						stitch leather and rice Linux.
-					} else {
-						<a href="/personal">stitch leather and rice Linux</a>.
-					}
+					@inline(p.Lang, s.T("home.bio"), inlineOpts{DropHref: personalDrop(s)})
 				</p>
 				<div class="hero__actions">
-					<a class="btn btn--primary" href="#contact">Get in touch</a>
+					<a class="btn btn--primary" href="#contact">{ s.T("home.cta") }</a>
 					@socials(s.Socials)
 				</div>
 			}
-			@card(CardProps{Span: 4, SpanMd: 5, Rows: 2, Class: "photo", Label: "me"}) {
+			@card(CardProps{Span: 4, SpanMd: 5, Rows: 2, Class: "photo", Label: s.T("label.me")}) {
 				<figure>
-					<img src="/images/me.webp" alt="Portrait of Omar Eloui" loading="eager" fetchpriority="high" width="400" height="500"/>
+					<img src="/images/me.webp" alt={ s.T("home.photo_alt") } loading="eager" fetchpriority="high" width="400" height="500"/>
 					<figcaption><span class="accent">●</span> { s.Settings.City }, { s.Settings.Country }</figcaption>
 				</figure>
 			}
-			@card(CardProps{Span: 4, SpanMd: 6, Label: "now", Class: "now", Reveal: 1}) {
-				<p class="now__date">Updated { s.Settings.NowUpdated }</p>
+			@card(CardProps{Span: 4, SpanMd: 6, Label: s.T("label.now"), Class: "now", Reveal: 1}) {
+				<p class="now__date">{ s.Tf("now.updated", "date", s.Settings.NowUpdated) }</p>
 				<ul>
 					for _, l := range s.Now {
 						<li>
@@ -62,11 +51,11 @@ templ Home(p Page, s *content.Snapshot, x HomeExtra) {
 					}
 				</ul>
 			}
-			@card(CardProps{Span: 4, SpanMd: 6, Label: "local time", Reveal: 2}) {
-				@clock(s.Settings)
+			@card(CardProps{Span: 4, SpanMd: 6, Label: s.T("label.time"), Reveal: 2}) {
+				@clock(s)
 			}
-			@card(CardProps{Span: 4, SpanMd: 12, Label: "resume", Class: "resume", Reveal: 3}) {
-				<p class="resume__big">Two pages. <span class="muted">No fluff.</span></p>
+			@card(CardProps{Span: 4, SpanMd: 12, Label: s.T("label.resume"), Class: "resume", Reveal: 3}) {
+				<p class="resume__big">{ s.T("resume.big") } <span class="muted">{ s.T("resume.muted") }</span></p>
 				<a href="/resume" class="btn btn--primary resume-link" download>
 					<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5" aria-hidden="true">
 						<path d="M12 3v12m0 0-4-4m4 4 4-4M5 21h14"></path>
@@ -75,22 +64,22 @@ templ Home(p Page, s *content.Snapshot, x HomeExtra) {
 				</a>
 			}
 			@marquee(s.MarqueeItems, 60, false)
-			@card(CardProps{Span: 12, Label: "experience", ID: "workexpr", Tag: "section", Attrs: map[string]any{"aria-label": "Work experience"}}) {
-				<h2 class="section-title">Where I've worked</h2>
+			@card(CardProps{Span: 12, Label: s.T("label.experience"), ID: "workexpr", Tag: "section", Attrs: map[string]any{"aria-label": s.T("work.aria")}}) {
+				<h2 class="section-title">{ s.T("work.heading") }</h2>
 				<ol class="roles">
 					for i, w := range s.Work {
-						@role(i, w)
+						@role(s, i, w)
 					}
 				</ol>
 			}
 			<h2 class="bento__heading" id="projects" data-reveal>
-				<span class="accent">/</span>side-projects <span class="bento__count">{ pad2(len(s.Projects)) }</span>
+				<span class="accent">/</span>{ s.T("label.projects") } <span class="bento__count">{ pad2(len(s.Projects)) }</span>
 			</h2>
 			for i, pr := range s.Projects {
-				@project(i, pr)
+				@project(s, i, pr)
 			}
-			@card(CardProps{Span: 7, SpanMd: 12, Label: "stack", ID: "technologies", Tag: "section", Attrs: map[string]any{"aria-label": "Tech stack"}}) {
-				<h2 class="section-title">Tools I reach for</h2>
+			@card(CardProps{Span: 7, SpanMd: 12, Label: s.T("label.stack"), ID: "technologies", Tag: "section", Attrs: map[string]any{"aria-label": s.T("stack.aria")}}) {
+				<h2 class="section-title">{ s.T("stack.heading") }</h2>
 				<div class="stack">
 					for _, g := range s.TechGroups {
 						<div class="stack__group">
@@ -100,34 +89,36 @@ templ Home(p Page, s *content.Snapshot, x HomeExtra) {
 					}
 				</div>
 			}
-			@card(CardProps{Span: 5, SpanMd: 12, Label: "contact", ID: "contact", Class: "contact", Tag: "section", Attrs: map[string]any{"aria-label": "Contact"}}) {
-				@dotText("HELLO", "contact__dots")
-				<h2 class="contact__title">Let's build something together.</h2>
-				<p class="contact__lead">Got a role, a project, or a question? My inbox is open.</p>
+			@card(CardProps{Span: 5, SpanMd: 12, Label: s.T("label.contact"), ID: "contact", Class: "contact", Tag: "section", Attrs: map[string]any{"aria-label": s.T("contact.aria")}}) {
+				@dotText(s.T("contact.dots"), "contact__dots")
+				<h2 class="contact__title">{ s.T("contact.title") }</h2>
+				<p class="contact__lead">{ s.T("contact.lead") }</p>
 				if s.Settings.ContactEmail != "" {
 					<div class="contact__row">
-						<a class="contact__email" href={ "mailto:" + s.Settings.ContactEmail }>{ s.Settings.ContactEmail }</a>
-						<button class="btn btn--sm contact__copy" type="button" data-copy={ s.Settings.ContactEmail } aria-live="polite">Copy</button>
+						<a class="contact__email" dir="ltr" href={ "mailto:" + s.Settings.ContactEmail }>{ s.Settings.ContactEmail }</a>
+						<button class="btn btn--sm contact__copy" type="button" data-copy={ s.Settings.ContactEmail } data-label={ s.T("contact.copy") } data-copied={ s.T("contact.copied") } data-failed={ s.T("contact.failed") } aria-live="polite">{ s.T("contact.copy") }</button>
 					</div>
 				}
 				if s.Settings.Phone != "" {
-					<a class="contact__phone" href={ "tel:" + s.Settings.Phone }>{ s.Settings.Phone }</a>
+					<a class="contact__phone" dir="ltr" href={ "tel:" + s.Settings.Phone }>{ s.Settings.Phone }</a>
 				}
 				@socials(s.Socials)
 			}
 			if !s.Settings.PersonalDisabled {
-				@card(CardProps{Span: 5, SpanMd: 6, Href: "/personal", Tone: "#c08a55", Class: "leather", Label: "off the clock"}) {
-					<p class="out__title">Leather, languages &amp; <span class="accent">NixOS</span></p>
-					<p class="out__body">The personal side: hobbies, my setup, what I'm working toward.</p>
+				@card(CardProps{Span: 5, SpanMd: 6, Href: p.Href("/personal"), Tone: "#c08a55", Class: "leather", Label: s.T("label.offclock")}) {
+					<p class="out__title">
+						@inline(p.Lang, s.T("offclock.title"), inlineOpts{})
+					</p>
+					<p class="out__body">{ s.T("offclock.body") }</p>
 				}
 			}
-			@card(guestbookCard(s.Settings.PersonalDisabled)) {
-				<p class="out__title">Sign the guestbook</p>
-				<p class="out__body">Leave a note. I read every one.</p>
+			@card(guestbookCard(p, s)) {
+				<p class="out__title">{ s.T("gbcard.title") }</p>
+				<p class="out__body">{ s.T("gbcard.body") }</p>
 			}
-			@card(CardProps{Span: 3, SpanMd: 12, Label: "paint it"}) {
-				<p class="out__body picker-note">Pick an accent:</p>
-				@accentPicker()
+			@card(CardProps{Span: 3, SpanMd: 12, Label: s.T("label.paint")}) {
+				<p class="out__body picker-note">{ s.T("picker.note") }</p>
+				@accentPicker(s)
 			}
 		</div>
 	}
@@ -146,7 +137,7 @@ templ pills(items []string, label string) {
 	</ul>
 }
 
-templ role(i int, w content.Work) {
+templ role(s *content.Snapshot, i int, w content.Work) {
 	<li class="role">
 		<details open?={ i < 2 }>
 			<summary>
@@ -155,12 +146,12 @@ templ role(i int, w content.Work) {
 					if w.To != "" {
 						{ w.To }
 					} else {
-						now
+						{ s.T("work.present") }
 					}
 				</span>
 				<span class="role__company">
 					if w.To == "" {
-						<span class="role__now" title="Current role"></span>
+						<span class="role__now" title={ s.T("work.current") }></span>
 					}
 					{ w.Company }
 				</span>
@@ -175,27 +166,27 @@ templ role(i int, w content.Work) {
 						}
 					</ul>
 				} else {
-					<p class="role__fresh">Just started — ask me again in a few months.</p>
+					<p class="role__fresh">{ s.T("work.fresh") }</p>
 				}
 				if len(w.Tech) > 0 {
-					@pills(w.Tech, "Technologies used")
+					@pills(w.Tech, s.T("work.tech_aria"))
 				}
 				if w.Link != "" {
-					<a class="role__link" href={ w.Link } target="_blank" rel="noopener">{ w.LinkHost } ↗</a>
+					<a class="role__link" href={ w.Link } target="_blank" rel="noopener"><bdi>{ w.LinkHost }</bdi> ↗</a>
 				}
 			</div>
 		</details>
 	</li>
 }
 
-templ project(i int, p content.Project) {
+templ project(s *content.Snapshot, i int, p content.Project) {
 	@card(CardProps{Span: 4, Tone: p.Tone, Class: "project", Tag: "article", Reveal: i % 3}) {
 		if len(p.Images) > 0 {
 			<button
 				type="button"
 				class="project__shot"
 				data-images-srcs={ strings.Join(p.Images, ",") }
-				aria-label={ "Open " + p.Title + " screenshots (" + strconv.Itoa(len(p.Images)) + ")" }
+				aria-label={ s.Tf("project.shots", "title", p.Title, "n", strconv.Itoa(len(p.Images))) }
 			>
 				<img src={ p.Images[0] } alt="" loading="lazy" decoding="async"/>
 				if len(p.Images) > 1 {
@@ -211,13 +202,21 @@ templ project(i int, p content.Project) {
 		@pills(firstN(p.Tech, 5), "")
 		<div class="project__links">
 			if p.Link != "" {
-				<a href={ p.Link } target="_blank" rel="noopener">Live ↗</a>
+				<a href={ p.Link } target="_blank" rel="noopener">{ s.T("project.live") } ↗</a>
 			}
 			if p.GitHub != "" {
-				<a href={ p.GitHub } target="_blank" rel="noopener">Source ↗</a>
+				<a href={ p.GitHub } target="_blank" rel="noopener">{ s.T("project.source") } ↗</a>
 			}
 		</div>
 	}
+}
+
+// personalDrop unlinks /personal in copy when that page is hidden.
+func personalDrop(s *content.Snapshot) string {
+	if s.Settings.PersonalDisabled {
+		return "/personal"
+	}
+	return ""
 }
 
 func firstN(s []string, n int) []string {

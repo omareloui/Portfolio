@@ -1,5 +1,5 @@
-// Package content loads every piece of page data from SQLite into one
-// immutable Snapshot. Pages render from the snapshot only, so request
+// Package content loads every piece of page data from SQLite into immutable
+// Snapshots, one per language. Pages render from the snapshot only, so request
 // handlers never touch the database. A new snapshot is built after each write.
 package content
 
@@ -13,6 +13,7 @@ import (
 	"sync/atomic"
 
 	"github.com/omareloui/portfolio/internal/db"
+	"github.com/omareloui/portfolio/internal/i18n"
 )
 
 type Settings struct {
@@ -98,6 +99,8 @@ type Note struct {
 }
 
 type Snapshot struct {
+	Lang          i18n.Lang
+	UI            map[string]string // site copy in Lang; use T
 	Settings      Settings
 	Socials       []Social
 	Now           []NowLine
@@ -147,23 +150,131 @@ func optLink(label, href string) *Link {
 	return &Link{Label: label, Href: href}
 }
 
-// Load reads every table and builds a fresh snapshot.
-func Load(ctx context.Context, q *db.Queries) (*Snapshot, error) {
-	s := &Snapshot{}
-	wrap := func(what string, err error) error { return fmt.Errorf("load %s: %w", what, err) }
+// Snapshots holds one snapshot per language.
+type Snapshots map[i18n.Lang]*Snapshot
 
-	settings, err := q.ListSettings(ctx)
-	if err != nil {
+// T returns the site copy for key in the snapshot's language: the admin's
+// value, else the built-in default, else the key itself.
+func (s *Snapshot) T(key string) string {
+	if v, ok := s.UI[key]; ok {
+		return v
+	}
+	if d, ok := i18n.Defaults[key]; ok {
+		return d.Get(s.Lang)
+	}
+	return key
+}
+
+// Tf is T with {placeholders} filled: Tf("gb.chars_left", "n", "3").
+func (s *Snapshot) Tf(key string, kv ...string) string {
+	return i18n.Format(s.T(key), kv...)
+}
+
+// rows is everything read from the database, before localization.
+type rows struct {
+	settings []db.Setting
+	ui       []db.UiText
+	socials  []db.Social
+	now      []db.NowLine
+	work     []db.Work
+	projects []db.Project
+	groups   []db.TechGroup
+	greet    []db.Greeting
+	hobbies  []db.Hobby
+	langs    []db.Language
+	setup    []db.Setup
+	routine  []db.Routine
+	plans    []db.Plan
+	counters []db.Counter
+	notes    []db.ListGuestbookRow
+	quotes   int64
+}
+
+func read(ctx context.Context, q *db.Queries) (*rows, error) {
+	var r rows
+	var err error
+	wrap := func(what string, err error) error { return fmt.Errorf("load %s: %w", what, err) }
+	if r.settings, err = q.ListSettings(ctx); err != nil {
 		return nil, wrap("settings", err)
 	}
-	for _, kv := range settings {
+	if r.ui, err = q.ListUIText(ctx); err != nil {
+		return nil, wrap("ui text", err)
+	}
+	if r.socials, err = q.ListSocials(ctx); err != nil {
+		return nil, wrap("socials", err)
+	}
+	if r.now, err = q.ListNowLines(ctx); err != nil {
+		return nil, wrap("now", err)
+	}
+	if r.work, err = q.ListWork(ctx); err != nil {
+		return nil, wrap("work", err)
+	}
+	if r.projects, err = q.ListProjects(ctx); err != nil {
+		return nil, wrap("projects", err)
+	}
+	if r.groups, err = q.ListTechGroups(ctx); err != nil {
+		return nil, wrap("tech groups", err)
+	}
+	if r.greet, err = q.ListGreetings(ctx); err != nil {
+		return nil, wrap("greetings", err)
+	}
+	if r.hobbies, err = q.ListHobbies(ctx); err != nil {
+		return nil, wrap("hobbies", err)
+	}
+	if r.langs, err = q.ListLanguages(ctx); err != nil {
+		return nil, wrap("languages", err)
+	}
+	if r.setup, err = q.ListSetup(ctx); err != nil {
+		return nil, wrap("setup", err)
+	}
+	if r.routine, err = q.ListRoutine(ctx); err != nil {
+		return nil, wrap("routine", err)
+	}
+	if r.plans, err = q.ListPlans(ctx); err != nil {
+		return nil, wrap("plans", err)
+	}
+	if r.counters, err = q.ListCounters(ctx); err != nil {
+		return nil, wrap("counters", err)
+	}
+	if r.notes, err = q.ListGuestbook(ctx); err != nil {
+		return nil, wrap("guestbook", err)
+	}
+	if r.quotes, err = q.CountQuotes(ctx); err != nil {
+		return nil, wrap("quotes", err)
+	}
+	return &r, nil
+}
+
+// Load reads every table and builds a fresh snapshot per language.
+func Load(ctx context.Context, q *db.Queries) (Snapshots, error) {
+	r, err := read(ctx, q)
+	if err != nil {
+		return nil, err
+	}
+	out := make(Snapshots, len(i18n.All))
+	for _, l := range i18n.All {
+		out[l] = r.localize(l)
+	}
+	return out, nil
+}
+
+func (r *rows) localize(l i18n.Lang) *Snapshot {
+	s := &Snapshot{Lang: l, UI: make(map[string]string, len(r.ui))}
+	pick := func(en, es, ar string) string { return i18n.Pick(l, en, es, ar) }
+
+	for _, t := range r.ui {
+		s.UI[t.Key] = pick(t.Value, t.ValueEs, t.ValueAr)
+	}
+
+	for _, kv := range r.settings {
+		v := pick(kv.Value, kv.ValueEs, kv.ValueAr)
 		switch kv.Key {
 		case "now_updated":
-			s.Settings.NowUpdated = kv.Value
+			s.Settings.NowUpdated = i18n.FormatMonth(l, kv.Value)
 		case "city":
-			s.Settings.City = kv.Value
+			s.Settings.City = v
 		case "country":
-			s.Settings.Country = kv.Value
+			s.Settings.Country = v
 		case "time_zone":
 			s.Settings.TimeZone = kv.Value
 		case "resume_url":
@@ -173,7 +284,7 @@ func Load(ctx context.Context, q *db.Queries) (*Snapshot, error) {
 		case "phone":
 			s.Settings.Phone = kv.Value
 		case "job_title":
-			s.Settings.JobTitle = kv.Value
+			s.Settings.JobTitle = v
 		case "personal_disabled":
 			s.Settings.PersonalDisabled = kv.Value == "1"
 		}
@@ -182,57 +293,42 @@ func Load(ctx context.Context, q *db.Queries) (*Snapshot, error) {
 		s.Settings.TimeZone = "UTC"
 	}
 
-	socials, err := q.ListSocials(ctx)
-	if err != nil {
-		return nil, wrap("socials", err)
-	}
-	for _, r := range socials {
-		s.Socials = append(s.Socials, Social{Label: r.Label, Href: LinksURL(r.Slug)})
+	for _, x := range r.socials {
+		s.Socials = append(s.Socials, Social{Label: x.Label, Href: LinksURL(x.Slug)})
 	}
 
-	now, err := q.ListNowLines(ctx)
-	if err != nil {
-		return nil, wrap("now", err)
-	}
-	for _, r := range now {
-		s.Now = append(s.Now, NowLine{Text: r.Text, Link: optLink(r.LinkLabel, r.LinkHref)})
+	for _, x := range r.now {
+		s.Now = append(s.Now, NowLine{
+			Text: pick(x.Text, x.TextEs, x.TextAr),
+			Link: optLink(pick(x.LinkLabel, x.LinkLabelEs, x.LinkLabelAr), x.LinkHref),
+		})
 	}
 
-	work, err := q.ListWork(ctx)
-	if err != nil {
-		return nil, wrap("work", err)
-	}
-	for _, r := range work {
+	for _, x := range r.work {
 		w := Work{
-			From: r.FromDate, To: r.ToDate, Title: r.Title, Company: r.Company,
-			Link: r.Link, Bullets: Lines(r.Bullets), Tech: Lines(r.Tech),
+			From: i18n.FormatMonth(l, x.FromDate), To: i18n.FormatMonth(l, x.ToDate),
+			Title: pick(x.Title, x.TitleEs, x.TitleAr), Company: x.Company, Link: x.Link,
+			Bullets: Lines(pick(x.Bullets, x.BulletsEs, x.BulletsAr)), Tech: Lines(x.Tech),
 		}
-		if u, err := url.Parse(r.Link); err == nil && u.Host != "" {
+		if u, err := url.Parse(x.Link); err == nil && u.Host != "" {
 			w.LinkHost = strings.TrimPrefix(u.Hostname(), "www.")
 		}
 		s.Work = append(s.Work, w)
 	}
 
-	projects, err := q.ListProjects(ctx)
-	if err != nil {
-		return nil, wrap("projects", err)
-	}
-	for _, r := range projects {
+	for _, x := range r.projects {
 		s.Projects = append(s.Projects, Project{
-			Title: r.Title, Subtitle: r.Subtitle, Description: r.Description, Tone: r.Tone,
-			Link: r.Link, GitHub: r.Github, Images: Lines(r.Images), Tech: Lines(r.Technologies),
+			Title: x.Title, Subtitle: pick(x.Subtitle, x.SubtitleEs, x.SubtitleAr),
+			Description: pick(x.Description, x.DescriptionEs, x.DescriptionAr), Tone: x.Tone,
+			Link: x.Link, GitHub: x.Github, Images: Lines(x.Images), Tech: Lines(x.Technologies),
 		})
 	}
 
-	groups, err := q.ListTechGroups(ctx)
-	if err != nil {
-		return nil, wrap("tech groups", err)
-	}
-	for _, r := range groups {
-		if r.Visible == 0 {
+	for _, x := range r.groups {
+		if x.Visible == 0 {
 			continue
 		}
-		g := TechGroup{Title: r.Title, Blurb: r.Blurb, Items: Lines(r.Items)}
+		g := TechGroup{Title: pick(x.Title, x.TitleEs, x.TitleAr), Blurb: pick(x.Blurb, x.BlurbEs, x.BlurbAr), Items: Lines(x.Items)}
 		s.TechGroups = append(s.TechGroups, g)
 		for _, it := range g.Items {
 			if len(s.MarqueeItems) < 40 {
@@ -241,94 +337,65 @@ func Load(ctx context.Context, q *db.Queries) (*Snapshot, error) {
 		}
 	}
 
-	greetings, err := q.ListGreetings(ctx)
-	if err != nil {
-		return nil, wrap("greetings", err)
-	}
-	for _, r := range greetings {
-		s.Greetings = append(s.Greetings, r.Text)
+	for _, x := range r.greet {
+		s.Greetings = append(s.Greetings, x.Text)
 	}
 	gj, _ := json.Marshal(s.Greetings)
 	s.GreetingsJSON = string(gj)
 
-	hobbies, err := q.ListHobbies(ctx)
-	if err != nil {
-		return nil, wrap("hobbies", err)
-	}
-	for _, r := range hobbies {
-		s.Hobbies = append(s.Hobbies, Hobby{Title: r.Title, Body: r.Body, Tone: r.Tone, Link: optLink(r.LinkLabel, r.LinkHref)})
-	}
-
-	langs, err := q.ListLanguages(ctx)
-	if err != nil {
-		return nil, wrap("languages", err)
-	}
-	for _, r := range langs {
-		pct := int(r.Pct)
-		s.Languages = append(s.Languages, Language{Name: r.Name, Level: r.Level, Pct: pct, Filled: (pct*20 + 50) / 100})
+	for _, x := range r.hobbies {
+		s.Hobbies = append(s.Hobbies, Hobby{
+			Title: pick(x.Title, x.TitleEs, x.TitleAr), Body: pick(x.Body, x.BodyEs, x.BodyAr), Tone: x.Tone,
+			Link: optLink(pick(x.LinkLabel, x.LinkLabelEs, x.LinkLabelAr), x.LinkHref),
+		})
 	}
 
-	setup, err := q.ListSetup(ctx)
-	if err != nil {
-		return nil, wrap("setup", err)
-	}
-	for _, r := range setup {
-		s.Setup = append(s.Setup, KV{Key: r.Key, Value: r.Value})
-	}
-
-	routine, err := q.ListRoutine(ctx)
-	if err != nil {
-		return nil, wrap("routine", err)
-	}
-	for _, r := range routine {
-		s.Routine = append(s.Routine, Routine{Time: r.Time, What: r.What})
+	for _, x := range r.langs {
+		pct := int(x.Pct)
+		s.Languages = append(s.Languages, Language{
+			Name: pick(x.Name, x.NameEs, x.NameAr), Level: pick(x.Level, x.LevelEs, x.LevelAr),
+			Pct: pct, Filled: (pct*20 + 50) / 100,
+		})
 	}
 
-	plans, err := q.ListPlans(ctx)
-	if err != nil {
-		return nil, wrap("plans", err)
-	}
-	for _, r := range plans {
-		s.Plans = append(s.Plans, Plan{What: r.What, Status: r.Status})
+	for _, x := range r.setup {
+		s.Setup = append(s.Setup, KV{Key: x.Key, Value: x.Value})
 	}
 
-	counters, err := q.ListCounters(ctx)
-	if err != nil {
-		return nil, wrap("counters", err)
-	}
-	for _, r := range counters {
-		s.Counters = append(s.Counters, Counter{Value: r.Value, Label: r.Label, Raw: r.Raw != 0, Suffix: r.Suffix})
+	for _, x := range r.routine {
+		s.Routine = append(s.Routine, Routine{Time: x.Time, What: pick(x.What, x.WhatEs, x.WhatAr)})
 	}
 
-	notes, err := q.ListGuestbook(ctx)
-	if err != nil {
-		return nil, wrap("guestbook", err)
+	for _, x := range r.plans {
+		s.Plans = append(s.Plans, Plan{What: pick(x.What, x.WhatEs, x.WhatAr), Status: x.Status})
 	}
-	for _, r := range notes {
-		date := r.CreatedAt
+
+	for _, x := range r.counters {
+		s.Counters = append(s.Counters, Counter{Value: x.Value, Label: pick(x.Label, x.LabelEs, x.LabelAr), Raw: x.Raw != 0, Suffix: x.Suffix})
+	}
+
+	for _, x := range r.notes {
+		date := x.CreatedAt
 		if len(date) >= 10 {
 			date = date[:10]
 		}
 		s.Notes = append(s.Notes, Note{
-			ID: r.ID, Name: r.Name, Message: r.Message, Tone: r.Tone, Date: date,
-			Hearts: r.Hearts, OwnerHearted: r.OwnerHearted != 0,
+			ID: x.ID, Name: x.Name, Message: x.Message, Tone: x.Tone, Date: date,
+			Hearts: x.Hearts, OwnerHearted: x.OwnerHearted != 0,
 		})
 	}
 
-	if s.QuoteCount, err = q.CountQuotes(ctx); err != nil {
-		return nil, wrap("quotes", err)
-	}
-
-	return s, nil
+	s.QuoteCount = r.quotes
+	return s
 }
 
 // Store holds the current snapshot and notifies listeners when it changes.
 type Store struct {
 	q   *db.Queries
-	cur atomic.Pointer[Snapshot]
+	cur atomic.Pointer[Snapshots]
 
 	mu        sync.Mutex // serializes reloads
-	listeners []func(*Snapshot)
+	listeners []func(Snapshots)
 }
 
 func NewStore(ctx context.Context, q *db.Queries) (*Store, error) {
@@ -337,14 +404,24 @@ func NewStore(ctx context.Context, q *db.Queries) (*Store, error) {
 	if err != nil {
 		return nil, err
 	}
-	st.cur.Store(snap)
+	st.cur.Store(&snap)
 	return st, nil
 }
 
-func (st *Store) Get() *Snapshot { return st.cur.Load() }
+// Get returns the current snapshot for a language.
+func (st *Store) Get(l i18n.Lang) *Snapshot {
+	all := *st.cur.Load()
+	if s, ok := all[l]; ok {
+		return s
+	}
+	return all[i18n.EN]
+}
+
+// All returns the current snapshots of every language.
+func (st *Store) All() Snapshots { return *st.cur.Load() }
 
 // OnChange registers fn to run (synchronously) after every reload.
-func (st *Store) OnChange(fn func(*Snapshot)) {
+func (st *Store) OnChange(fn func(Snapshots)) {
 	st.mu.Lock()
 	defer st.mu.Unlock()
 	st.listeners = append(st.listeners, fn)
@@ -358,7 +435,7 @@ func (st *Store) Reload(ctx context.Context) error {
 	if err != nil {
 		return err
 	}
-	st.cur.Store(snap)
+	st.cur.Store(&snap)
 	for _, fn := range st.listeners {
 		fn(snap)
 	}

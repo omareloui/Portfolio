@@ -21,6 +21,7 @@ func personLD(s *content.Snapshot) map[string]any {
 		"url":        siteURL,
 		"sameAs":     []string{"https://github.com/omareloui", "https://linkedin.com/in/omareloui"},
 		"jobTitle":   jobTitle,
+		"inLanguage": s.Lang.HTMLLang(),
 		"alumniOf":   "Ain Shams University",
 		"knowsAbout": []string{"Software Development", "Web Development", "Cloud Computing"},
 		"birthDate":  "1998-02-12",

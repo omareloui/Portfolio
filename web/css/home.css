@@ -103,7 +103,7 @@
 .now__date {
   position: absolute;
   top: clamp(1.25rem, 3vw, 1.75rem);
-  right: clamp(1.25rem, 3vw, 1.75rem);
+  inset-inline-end: clamp(1.25rem, 3vw, 1.75rem);
   font-family: var(--font-pixel);
   font-size: 0.75rem;
   letter-spacing: 0.06em;
@@ -116,13 +116,13 @@
   gap: 0.6rem;
 
   li {
-    padding-left: 1.2rem;
+    padding-inline-start: 1.2rem;
     position: relative;
 
     &::before {
       content: "▸";
       position: absolute;
-      left: 0;
+      inset-inline-start: 0;
       color: var(--accent);
       font-family: var(--font-pixel);
     }
@@ -240,7 +240,7 @@
   padding: 0 0 1.5rem;
 
   @media (min-width: 768px) {
-    padding-left: calc(10rem + 1.5rem);
+    padding-inline-start: calc(10rem + 1.5rem);
   }
 }
 
@@ -253,12 +253,12 @@
 
   li {
     position: relative;
-    padding-left: 1.2rem;
+    padding-inline-start: 1.2rem;
 
     &::before {
       content: "—";
       position: absolute;
-      left: 0;
+      inset-inline-start: 0;
       color: var(--text-faint);
     }
   }
@@ -316,7 +316,7 @@
 
 .project__count {
   position: absolute;
-  right: 8px;
+  inset-inline-end: 8px;
   bottom: 8px;
   padding: 0.15rem 0.45rem;
   background: var(--bg);

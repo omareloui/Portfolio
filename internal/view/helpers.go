@@ -6,13 +6,17 @@ import (
 	"strconv"
 	"strings"
 	"sync"
+
+	"github.com/omareloui/portfolio/internal/content"
+	"github.com/omareloui/portfolio/internal/i18n"
 )
 
 // Page is the per-page chrome data passed to the layout.
 type Page struct {
+	Lang        i18n.Lang
+	Path        string // unprefixed, e.g. "/personal"; Href adds the language
 	Title       string
 	Description string
-	Path        string
 	CSS         string // hashed stylesheet URL
 	JS          string // hashed script URL
 	Year        int
@@ -21,22 +25,18 @@ type Page struct {
 	NoIndex     bool
 }
 
-const (
-	defaultTitle       = "Omar Eloui | Senior Software Engineer"
-	defaultDescription = "Omar Eloui — senior software engineer focused on backend, distributed systems and security tooling. Explore my experience, projects and the tech I work with."
-	siteURL            = "https://omareloui.com"
-)
+const siteURL = "https://omareloui.com"
 
-func (p Page) title() string {
+func (p Page) title(s *content.Snapshot) string {
 	if p.Title == "" {
-		return defaultTitle
+		return s.T("site.title")
 	}
 	return p.Title
 }
 
-func (p Page) description() string {
+func (p Page) description(s *content.Snapshot) string {
 	if p.Description == "" {
-		return defaultDescription
+		return s.T("site.description")
 	}
 	return p.Description
 }
@@ -159,8 +159,9 @@ type CardProps struct {
 
 // guestbookCard widens to fill the row the "off the clock" card leaves
 // behind when the personal page is disabled.
-func guestbookCard(personalDisabled bool) CardProps {
-	p := CardProps{Span: 4, SpanMd: 6, Href: "/guestbook", Tone: "#e85050", Class: "guestbook-link", Label: "guestbook"}
+func guestbookCard(pg Page, s *content.Snapshot) CardProps {
+	p := CardProps{Span: 4, SpanMd: 6, Href: pg.Href("/guestbook"), Tone: "#e85050", Class: "guestbook-link", Label: s.T("label.guestbook")}
+	personalDisabled := s.Settings.PersonalDisabled
 	if personalDisabled {
 		p.Span, p.SpanMd = 9, 12
 	}
@@ -227,6 +228,13 @@ func (p CardProps) attrs() map[string]any {
 func ariaCurrent(path, href string) string {
 	if path == href {
 		return "page"
+	}
+	return ""
+}
+
+func ariaCurrentLang(cur, l i18n.Lang) string {
+	if cur == l {
+		return "true"
 	}
 	return ""
 }

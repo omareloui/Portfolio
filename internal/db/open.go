@@ -10,6 +10,8 @@ import (
 	"strings"
 
 	_ "modernc.org/sqlite"
+
+	"github.com/omareloui/portfolio/internal/i18n"
 )
 
 //go:embed schema.sql
@@ -133,7 +135,29 @@ func migrate(ctx context.Context, w *sql.DB) error {
 			return fmt.Errorf("seed: %w", err)
 		}
 	}
+	if err := syncUIText(ctx, w); err != nil {
+		return fmt.Errorf("ui text: %w", err)
+	}
 	return nil
+}
+
+// syncUIText adds any site-copy key the code knows about but the database
+// doesn't have yet, with its built-in defaults. Existing rows (and admin
+// edits) are left alone.
+func syncUIText(ctx context.Context, w *sql.DB) error {
+	tx, err := w.BeginTx(ctx, nil)
+	if err != nil {
+		return err
+	}
+	defer tx.Rollback()
+	q := New(tx)
+	for _, k := range i18n.Keys() {
+		t := i18n.Defaults[k]
+		if err := q.EnsureUIText(ctx, EnsureUITextParams{Key: k, Value: t.EN, ValueEs: t.ES, ValueAr: t.AR}); err != nil {
+			return err
+		}
+	}
+	return tx.Commit()
 }
 
 func seed(ctx context.Context, w *sql.DB) error {

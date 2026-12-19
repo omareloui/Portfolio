@@ -1,0 +1,34 @@
+/* Right-to-left (Arabic) {{{ */
+/* Departure Mono and Plex Sans have no Arabic: fall back glyph by glyph to
+   Plex Sans Arabic, loaded only on Arabic pages. */
+:root:lang(ar) {
+  --font-pixel: "Departure Mono", "IBM Plex Sans Arabic", ui-monospace, SFMono-Regular, Menlo, monospace;
+  --font-mono: "Departure Mono", "IBM Plex Sans Arabic", ui-monospace, SFMono-Regular, Menlo, monospace;
+  --font-body: "IBM Plex Sans", "IBM Plex Sans Arabic", system-ui, -apple-system, "Segoe UI", Roboto, sans-serif;
+}
+
+/* Letter-spacing breaks Arabic letter joining. */
+:root:lang(ar) body * {
+  letter-spacing: normal !important;
+}
+
+[dir="rtl"] {
+  /* Arrows and nudges point the reading direction. */
+  .card__arrow {
+    scale: -1 1;
+  }
+  .card--link:hover .card__arrow {
+    translate: -4px -4px;
+  }
+  @media (hover: hover) {
+    .card:hover .card__label {
+      translate: -3px 0;
+    }
+  }
+  .now ul li::before,
+  .nav__link[aria-current="page"]::before {
+    scale: -1 1;
+    display: inline-block;
+  }
+}
+/* }}} */

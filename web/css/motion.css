@@ -10,7 +10,7 @@
 .contact__dots {
   position: absolute;
   z-index: -1;
-  right: clamp(0.75rem, 3vw, 1.75rem);
+  inset-inline-end: clamp(0.75rem, 3vw, 1.75rem);
   bottom: clamp(0.75rem, 3vw, 1.5rem);
   width: min(100%, 360px);
   height: 96px;

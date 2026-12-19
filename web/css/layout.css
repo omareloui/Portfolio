@@ -3,7 +3,7 @@
 .skip-link {
   position: fixed;
   top: 12px;
-  left: 12px;
+  inset-inline-start: 12px;
   z-index: 20000;
   translate: 0 -200%;
 
@@ -238,6 +238,33 @@
   }
 }
 
+/* Language switcher: EN / ES / ع */
+.nav__langs {
+  list-style: none;
+  display: flex;
+  align-items: center;
+  gap: 2px;
+  font-family: var(--font-pixel);
+  font-size: 0.72rem;
+
+  a {
+    display: inline-block;
+    min-width: 1.9rem;
+    padding: 0.25rem 0.35rem;
+    text-align: center;
+    color: var(--text-faint);
+    transition: color 160ms;
+
+    &:hover {
+      color: var(--text);
+    }
+
+    &[aria-current="true"] {
+      color: var(--accent);
+    }
+  }
+}
+
 /* On small screens keep only the resume link at the end */
 @media (max-width: 767px) {
   .nav__link:not(.nav__resume) {
@@ -285,7 +312,7 @@
 /* Scroll to top {{{ */
 .scroll-top {
   position: fixed;
-  right: 16px;
+  inset-inline-end: 16px;
   bottom: 16px;
   z-index: 9000;
   width: 46px;

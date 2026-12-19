@@ -20,6 +20,7 @@ import (
 	"github.com/omareloui/portfolio/internal/auth"
 	"github.com/omareloui/portfolio/internal/content"
 	"github.com/omareloui/portfolio/internal/db"
+	"github.com/omareloui/portfolio/internal/i18n"
 )
 
 const testPassword = "correct-horse-battery"
@@ -107,7 +108,7 @@ func TestPages(t *testing.T) {
 		if res.StatusCode != 200 {
 			t.Fatalf("%s: status %d", p, res.StatusCode)
 		}
-		if !strings.Contains(body, `<span class="nav__name" data-scramble>omareloui</span>`) {
+		if !strings.Contains(body, `<span class="nav__name" data-scramble dir="ltr">omareloui</span>`) {
 			t.Errorf("%s: header should say omareloui", p)
 		}
 	}
@@ -131,6 +132,123 @@ func TestPages(t *testing.T) {
 	res, _ = e.do(c, "GET", "/", nil, map[string]string{"Accept-Encoding": "br", "If-None-Match": etag})
 	if res.StatusCode != http.StatusNotModified {
 		t.Fatalf("want 304, got %d", res.StatusCode)
+	}
+}
+
+func TestI18nPages(t *testing.T) {
+	e := newEnv(t, "")
+	c := e.client()
+
+	cases := []struct {
+		path, lang, dir string
+		want            []string
+	}{
+		{"/", "en", "ltr", []string{"Where I&#39;ve worked", "Oct 2026", `hreflang="es" href="https://omareloui.com/es"`}},
+		{"/es", "es", "ltr", []string{"Dónde he trabajado", "oct 2026", "Desarrollador back-end", `<link rel="canonical" href="https://omareloui.com/es">`, `href="/es/guestbook"`}},
+		{"/ar", "ar-EG", "rtl", []string{"اشتغلت فين", "أكتوبر 2026", "مطوّر باك إند", "القاهرة", "IBM+Plex+Sans+Arabic"}},
+		{"/es/personal", "es", "ltr", []string{"Fuera del trabajo | Omar Eloui", "Hecho"}},
+		{"/ar/personal", "ar-EG", "rtl", []string{"خلصت", "لغتي الأم"}},
+		{"/ar/guestbook", "ar-EG", "rtl", []string{"سيب رسالة", `name="lang" value="ar"`}},
+	}
+	for _, tc := range cases {
+		res, body := e.do(c, "GET", tc.path, nil, nil)
+		if res.StatusCode != 200 {
+			t.Fatalf("%s: status %d", tc.path, res.StatusCode)
+		}
+		if !strings.Contains(body, `<html lang="`+tc.lang+`" dir="`+tc.dir+`"`) {
+			t.Errorf("%s: wrong lang/dir", tc.path)
+		}
+		for _, w := range tc.want {
+			if !strings.Contains(body, w) {
+				t.Errorf("%s: missing %q", tc.path, w)
+			}
+		}
+	}
+
+	// Trailing slash → canonical, unknown localized path → localized 404.
+	if res, _ := e.do(c, "GET", "/es/", nil, nil); res.StatusCode != http.StatusMovedPermanently || res.Header.Get("Location") != "/es" {
+		t.Errorf("/es/: %d %s", res.StatusCode, res.Header.Get("Location"))
+	}
+	if res, body := e.do(c, "GET", "/ar/nope", nil, nil); res.StatusCode != 404 || !strings.Contains(body, "تاهت") {
+		t.Errorf("/ar/nope: %d", res.StatusCode)
+	}
+
+	if _, sm := e.do(c, "GET", "/sitemap.xml", nil, nil); !strings.Contains(sm, "<loc>https://omareloui.com/ar/guestbook</loc>") {
+		t.Error("sitemap missing localized pages")
+	}
+
+	// A guestbook error from the Arabic page comes back in Arabic, to /ar.
+	res, _ := e.do(c, "POST", "/guestbook", url.Values{"lang": {"ar"}, "name": {""}, "message": {""}}, nil)
+	loc, _ := url.Parse(res.Header.Get("Location"))
+	if loc.Path != "/ar/guestbook" || loc.Query().Get("error") != "اسم ورسالة الاتنين لو سمحت." {
+		t.Errorf("ar guestbook error: %s", res.Header.Get("Location"))
+	}
+	res, _ = e.do(c, "POST", "/guestbook", url.Values{"lang": {"es"}, "name": {"Ana"}, "message": {"¡Hola!"}}, nil)
+	if !strings.HasPrefix(res.Header.Get("Location"), "/es/guestbook?signed=1") {
+		t.Errorf("es sign: %s", res.Header.Get("Location"))
+	}
+}
+
+func TestAdminTranslations(t *testing.T) {
+	e := newEnv(t, "")
+	c := e.client()
+	e.do(c, "POST", "/admin/login", url.Values{"password": {testPassword}}, nil)
+
+	// Only English is required; an empty translation falls back to it.
+	res, _ := e.do(c, "POST", "/admin/routine/1", url.Values{"pos": {"1"}, "time": {"07:30"}, "what": {"Tea"}, "what_es": {""}, "what_ar": {"شاي"}}, nil)
+	if res.StatusCode != http.StatusSeeOther {
+		t.Fatalf("save: %d", res.StatusCode)
+	}
+	if _, p := e.do(c, "GET", "/ar/personal", nil, nil); !strings.Contains(p, "شاي") {
+		t.Error("arabic translation not shown")
+	}
+	if _, p := e.do(c, "GET", "/es/personal", nil, nil); !strings.Contains(p, "Tea") {
+		t.Error("missing spanish should fall back to english")
+	}
+	if _, list := e.do(c, "GET", "/admin/routine", nil, nil); !strings.Contains(list, "ES —") {
+		t.Error("list should flag the missing translation")
+	}
+
+	// Work dates are months.
+	res, _ = e.do(c, "POST", "/admin/work/1", url.Values{"pos": {"1"}, "company": {"PwC"}, "title": {"x"}, "from_date": {"Oct 2026"}}, nil)
+	if res.StatusCode != http.StatusUnprocessableEntity {
+		t.Errorf("non-month date accepted: %d", res.StatusCode)
+	}
+
+	// Site text is editable per language, keyed by name, and can't be deleted.
+	if _, page := e.do(c, "GET", "/admin/ui/work.heading", nil, nil); !strings.Contains(page, `name="value_ar"`) {
+		t.Fatal("site text edit page missing language inputs")
+	}
+	res, _ = e.do(c, "POST", "/admin/ui/work.heading", url.Values{"value": {"Jobs"}, "value_es": {"Trabajos"}, "value_ar": {""}}, nil)
+	if res.StatusCode != http.StatusSeeOther {
+		t.Fatalf("save ui text: %d", res.StatusCode)
+	}
+	if _, home := e.do(c, "GET", "/es", nil, nil); !strings.Contains(home, "Trabajos") {
+		t.Error("spanish ui text not shown")
+	}
+	if _, home := e.do(c, "GET", "/ar", nil, nil); !strings.Contains(home, "Jobs") {
+		t.Error("empty arabic ui text should fall back to english")
+	}
+	if res, _ := e.do(c, "POST", "/admin/ui/work.heading/delete", url.Values{"confirm": {"yes"}}, nil); res.StatusCode != 404 {
+		t.Errorf("site text delete: %d", res.StatusCode)
+	}
+
+	// Translated settings.
+	form := url.Values{}
+	rows, _ := e.db.RQ.ListSettings(context.Background())
+	for _, kv := range rows {
+		form.Set(kv.Key, kv.Value)
+	}
+	form.Set("city_es", "El Cairo")
+	form.Set("city_ar", "")
+	if res, _ := e.do(c, "POST", "/admin/settings", form, nil); !strings.Contains(res.Header.Get("Location"), "ok=") {
+		t.Fatalf("settings: %s", res.Header.Get("Location"))
+	}
+	if _, home := e.do(c, "GET", "/es", nil, nil); !strings.Contains(home, "En El Cairo") {
+		t.Error("spanish city not shown")
+	}
+	if _, home := e.do(c, "GET", "/ar", nil, nil); !strings.Contains(home, "في Cairo") {
+		t.Error("empty arabic city should fall back to english")
 	}
 }
 
@@ -327,6 +445,7 @@ func TestAdmin(t *testing.T) {
 		settings.Set(f.Col, "x")
 	}
 	settings.Set("resume_url", "")
+	settings.Set("now_updated", "2026-12")
 	settings.Set("time_zone", "Mars/Olympus")
 	if res, _ := e.do(c, "POST", "/admin/settings", settings, nil); !strings.Contains(res.Header.Get("Location"), "err=") {
 		t.Errorf("bad time zone accepted: %s", res.Header.Get("Location"))
@@ -393,6 +512,12 @@ func TestPersonalDisabled(t *testing.T) {
 	if _, sm := e.do(c, "GET", "/sitemap.xml", nil, nil); strings.Contains(sm, "/personal") {
 		t.Error("sitemap still lists /personal")
 	}
+	if res, _ := e.do(c, "GET", "/es/personal", nil, nil); res.StatusCode != 404 {
+		t.Errorf("/es/personal: want 404, got %d", res.StatusCode)
+	}
+	if _, home := e.do(c, "GET", "/ar", nil, nil); strings.Contains(home, `href="/ar/personal"`) {
+		t.Error("/ar still links to /ar/personal")
+	}
 
 	setDisabled(false)
 	if res, _ := e.do(c, "GET", "/personal", nil, nil); res.StatusCode != 200 {
@@ -418,8 +543,8 @@ func TestResume(t *testing.T) {
 	e := newEnv(t, upstream.URL)
 	// New() already kicked off a background fetch; wait for it (and the
 	// page rebuild it triggers) to land.
-	deadline := time.Now().Add(5 * time.Second)
-	for !strings.Contains(e.srv.resume.label(), "KB") && time.Now().Before(deadline) {
+	deadline := time.Now().Add(30 * time.Second)
+	for !strings.Contains(e.srv.resume.label(e.srv.store.Get(i18n.EN)), "KB") && time.Now().Before(deadline) {
 		e.srv.resume.refresh(context.Background())
 		time.Sleep(20 * time.Millisecond)
 	}

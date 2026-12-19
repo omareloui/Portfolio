@@ -18,7 +18,7 @@ var sqliteMagic = []byte("SQLite format 3\x00")
 
 // requiredTables must all exist in an imported database.
 var requiredTables = []string{
-	"settings", "socials", "now_lines", "work", "projects", "tech_groups",
+	"settings", "ui_text", "socials", "now_lines", "work", "projects", "tech_groups",
 	"greetings", "hobbies", "languages", "setup", "routine", "plans",
 	"counters", "quotes", "guestbook", "hearts",
 }

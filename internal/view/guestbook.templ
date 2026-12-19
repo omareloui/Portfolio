@@ -14,39 +14,37 @@ const (
 templ Guestbook(p Page, s *content.Snapshot) {
 	@Layout(p, s) {
 		<div class="bento">
-			@card(CardProps{Span: 12, Label: "guestbook", Class: "gb-hero", Tag: "section", Attrs: map[string]any{"aria-labelledby": "gb-title"}}) {
+			@card(CardProps{Span: 12, Label: s.T("label.guestbook"), Class: "gb-hero", Tag: "section", Attrs: map[string]any{"aria-labelledby": "gb-title"}}) {
 				@contours("gb-hero__contours", 42, 16)
-				<h1 id="gb-title" class="gb-hero__title">Leave a note<span class="accent">.</span></h1>
-				<p class="gb-hero__lead">
-					Old-school web, old-school guestbook. Say hi, share a tip, or just prove you were here. Notes go up right
-					away, and you can leave a ♥ on the ones you like.
-				</p>
+				<h1 id="gb-title" class="gb-hero__title">{ s.T("gb.heading") }<span class="accent">.</span></h1>
+				<p class="gb-hero__lead">{ s.T("gb.lead") }</p>
 				<form class="gb-form" method="post" action="/guestbook" id="sign">
+					<input type="hidden" name="lang" value={ string(p.Lang) }/>
 					<div class="field">
-						<label for="gb-name">Name</label>
-						<input id="gb-name" name="name" type="text" required maxlength={ strconv.Itoa(MaxNameLen) } autocomplete="nickname" placeholder="How should I call you?"/>
+						<label for="gb-name">{ s.T("gb.name") }</label>
+						<input id="gb-name" name="name" type="text" required maxlength={ strconv.Itoa(MaxNameLen) } autocomplete="nickname" placeholder={ s.T("gb.name_ph") }/>
 					</div>
 					<div class="field field--msg">
-						<label for="gb-message">Message</label>
-						<textarea id="gb-message" name="message" required maxlength={ strconv.Itoa(MaxMessageLen) } rows="3" placeholder="Say something nice (or at least funny)"></textarea>
+						<label for="gb-message">{ s.T("gb.message") }</label>
+						<textarea id="gb-message" name="message" required maxlength={ strconv.Itoa(MaxMessageLen) } rows="3" placeholder={ s.T("gb.message_ph") }></textarea>
 					</div>
 					<div class="hp" aria-hidden="true">
-						<label for="gb-website">Leave this empty</label>
+						<label for="gb-website">{ s.T("gb.honeypot") }</label>
 						<input id="gb-website" name="website" type="text" tabindex="-1" autocomplete="off"/>
 					</div>
-					<p class="gb-form__flash" data-flash role="status"></p>
+					<p class="gb-form__flash" data-flash data-signed={ s.T("gb.signed") } role="status"></p>
 					<div class="gb-form__foot">
-						<button class="btn btn--primary" type="submit">✎ Pin it up</button>
-						<span class="field__hint" data-chars-left></span>
+						<button class="btn btn--primary" type="submit">{ s.T("gb.submit") }</button>
+						<span class="field__hint" data-chars-left={ s.T("gb.chars_left") }></span>
 					</div>
 				</form>
 			}
 			if len(s.Notes) == 0 {
-				<p class="notes__empty">No notes yet. Be the first!</p>
+				<p class="notes__empty">{ s.T("gb.empty") }</p>
 			} else {
-				<ul class="notes" aria-label={ strconv.Itoa(len(s.Notes)) + " guestbook entries" }>
+				<ul class="notes" aria-label={ s.Tf("gb.entries_aria", "n", strconv.Itoa(len(s.Notes))) }>
 					for i, n := range s.Notes {
-						@note(i, n)
+						@note(s, i, n)
 					}
 				</ul>
 			}
@@ -57,7 +55,7 @@ templ Guestbook(p Page, s *content.Snapshot) {
 				const q = new URLSearchParams(location.search);
 				const el = document.querySelector("[data-flash]");
 				if (!el) return;
-				if (q.has("signed")) el.textContent = "Pinned! Thanks for stopping by ♥";
+				if (q.has("signed")) el.textContent = el.dataset.signed;
 				else if (q.get("error")) { el.dataset.kind = "error"; el.textContent = q.get("error"); }
 				if (q.has("signed") || q.has("error")) history.replaceState(null, "", location.pathname + location.hash);
 			})();
@@ -65,7 +63,7 @@ templ Guestbook(p Page, s *content.Snapshot) {
 	}
 }
 
-templ note(i int, n content.Note) {
+templ note(s *content.Snapshot, i int, n content.Note) {
 	<li
 		class="note"
 		id={ "note-" + strconv.FormatInt(n.ID, 10) }
@@ -73,21 +71,29 @@ templ note(i int, n content.Note) {
 		style={ "--tone:" + n.Tone + ";--tilt:" + tilt(i) + "deg;--reveal-delay:" + strconv.Itoa(i%3) }
 		data-reveal
 	>
-		<p class="note__msg">“{ n.Message }”</p>
+		<p class="note__msg" dir="auto">“{ n.Message }”</p>
 		<p class="note__meta">
-			<span class="note__name">— { n.Name }</span>
-			<time datetime={ n.Date }>{ n.Date }</time>
+			<span class="note__name">— <bdi>{ n.Name }</bdi></span>
+			<time dir="ltr" datetime={ n.Date }>{ n.Date }</time>
 		</p>
 		<div class="note__foot">
 			<form class="heart-form" method="post" action={ templ.SafeURL("/guestbook/" + strconv.FormatInt(n.ID, 10) + "/heart") }>
-				<button class="heart-btn" type="submit" aria-pressed="false" aria-label={ "Like this note (" + strconv.FormatInt(n.Hearts, 10) + " hearts)" }>
+				<input type="hidden" name="lang" value={ string(s.Lang) }/>
+				<button
+					class="heart-btn"
+					type="submit"
+					aria-pressed="false"
+					aria-label={ s.Tf("gb.like", "n", strconv.FormatInt(n.Hearts, 10)) }
+					data-like={ s.T("gb.like") }
+					data-unlike={ s.T("gb.unlike") }
+				>
 					@heartIcon()
 					<span class="heart-btn__count">{ strconv.FormatInt(n.Hearts, 10) }</span>
 				</button>
 			</form>
-			<span class="note__owner" hidden?={ !n.OwnerHearted } title="Omar liked this">
+			<span class="note__owner" hidden?={ !n.OwnerHearted } title={ s.T("gb.owner_title") }>
 				@heartIcon()
-				Omar
+				{ s.T("gb.owner_name") }
 			</span>
 		</div>
 	</li>

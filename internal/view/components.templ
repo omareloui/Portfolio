@@ -120,39 +120,47 @@ templ socials(items []content.Social) {
 	</ul>
 }
 
-type swatch struct{ id, label, color string }
+type swatch struct{ id, color string }
 
+// Swatch names are site copy: accent.<id>.
 var swatches = []swatch{
-	{"ember", "Ember", "#e8643c"},
-	{"leather", "Leather", "#c08a55"},
-	{"nile", "Nile", "#2fb3a8"},
-	{"sand", "Sand", "#e0bd6e"},
-	{"brick", "Brick", "#bf4d3c"},
+	{"ember", "#e8643c"},
+	{"leather", "#c08a55"},
+	{"nile", "#2fb3a8"},
+	{"sand", "#e0bd6e"},
+	{"brick", "#bf4d3c"},
 }
 
-templ accentPicker() {
-	<div class="picker" role="group" aria-label="Accent color">
-		for _, s := range swatches {
-			<button type="button" class="picker__option" data-accent-pick={ s.id } aria-pressed="false" style={ "--c:" + s.color }>
+templ accentPicker(s *content.Snapshot) {
+	<div class="picker" role="group" aria-label={ s.T("picker.aria") }>
+		for _, sw := range swatches {
+			<button type="button" class="picker__option" data-accent-pick={ sw.id } aria-pressed="false" style={ "--c:" + sw.color }>
 				<span class="picker__swatch" aria-hidden="true"></span>
-				<span class="picker__name">{ s.label }</span>
+				<span class="picker__name">{ s.T("accent." + sw.id) }</span>
 			</button>
 		}
 	</div>
 }
 
-templ clock(st content.Settings) {
-	<div class="clock" data-tz={ st.TimeZone }>
+templ clock(s *content.Snapshot) {
+	<div
+		class="clock"
+		data-tz={ s.Settings.TimeZone }
+		data-same={ s.T("clock.same") }
+		data-ahead={ s.T("clock.ahead") }
+		data-behind={ s.T("clock.behind") }
+		data-hours={ s.T("clock.hours") }
+	>
 		<div class="clock__row">
-			<p class="clock__where"><span class="clock__dot" aria-hidden="true"></span> In { st.City }</p>
-			<p class="clock__time" data-clock="home">--:--</p>
-			<div class="clock__bar" aria-hidden="true" data-bar="home"><span></span></div>
+			<p class="clock__where"><span class="clock__dot" aria-hidden="true"></span> { s.Tf("clock.in", "city", s.Settings.City) }</p>
+			<p class="clock__time" dir="ltr" data-clock="home">--:--</p>
+			<div class="clock__bar" dir="ltr" aria-hidden="true" data-bar="home"><span></span></div>
 		</div>
 		<p class="clock__diff" data-clock="diff">&nbsp;</p>
 		<div class="clock__row">
-			<p class="clock__where">Where you are</p>
-			<p class="clock__time" data-clock="you">--:--</p>
-			<div class="clock__bar" aria-hidden="true" data-bar="you"><span></span></div>
+			<p class="clock__where">{ s.T("clock.you") }</p>
+			<p class="clock__time" dir="ltr" data-clock="you">--:--</p>
+			<div class="clock__bar" dir="ltr" aria-hidden="true" data-bar="you"><span></span></div>
 		</div>
 	</div>
 }
