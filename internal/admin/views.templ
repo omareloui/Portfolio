@@ -440,7 +440,7 @@ templ Settings(c Chrome, vals map[string]string, resume, msg, kind string) {
 			<form id="resume-refetch" method="post" action="/admin/settings/resume" hidden></form>
 		}
 		<form class="admin-form" method="post" enctype={ enctype(SettingKeys) }>
-			for _, g := range settingGroups() {
+			for _, g := range fieldGroups(SettingKeys) {
 				<fieldset class="admin-fieldset">
 					<legend>{ g.Name }</legend>
 					for _, f := range g.Fields {
@@ -454,6 +454,27 @@ templ Settings(c Chrome, vals map[string]string, resume, msg, kind string) {
 								<button class="btn btn--sm" type="submit" form="resume-refetch">Refetch resume now</button>
 							</div>
 						</div>
+					}
+				</fieldset>
+			}
+			<div class="admin-form__foot">
+				<button class="btn btn--primary" type="submit">Save</button>
+			</div>
+		</form>
+	}
+}
+
+// Visibility turns whole tiles of the public site on and off. Single rows
+// are hidden from their own edit page.
+templ Visibility(c Chrome, vals map[string]string, msg, kind string) {
+	@adminFrame(c, "Visibility", "visibility", msg, kind, nil) {
+		<p class="field__hint">Hidden tiles disappear from every page, with their links. To hide a single project, job, shelf item… tick “Hidden” on its edit page instead.</p>
+		<form class="admin-form" method="post">
+			for _, g := range fieldGroups(VisibilityKeys) {
+				<fieldset class="admin-fieldset">
+					<legend>{ g.Name }</legend>
+					for _, f := range g.Fields {
+						@field(f, vals)
 					}
 				</fieldset>
 			}

@@ -13,6 +13,7 @@ type Counter struct {
 	LabelAr string
 	Raw     int64
 	Suffix  string
+	Hidden  int64
 }
 
 type Favorite struct {
@@ -28,12 +29,14 @@ type Favorite struct {
 	NoteEs  string
 	NoteAr  string
 	Cover   string
+	Hidden  int64
 }
 
 type Greeting struct {
-	ID   int64
-	Pos  int64
-	Text string
+	ID     int64
+	Pos    int64
+	Text   string
+	Hidden int64
 }
 
 type Guestbook struct {
@@ -93,6 +96,7 @@ type Hobby struct {
 	LinkLabelAr string
 	LinkHref    string
 	Images      string
+	Hidden      int64
 }
 
 type Language struct {
@@ -105,6 +109,7 @@ type Language struct {
 	LevelEs string
 	LevelAr string
 	Pct     int64
+	Hidden  int64
 }
 
 type NowLine struct {
@@ -117,6 +122,7 @@ type NowLine struct {
 	LinkLabelEs string
 	LinkLabelAr string
 	LinkHref    string
+	Hidden      int64
 }
 
 type Plan struct {
@@ -126,6 +132,7 @@ type Plan struct {
 	WhatEs string
 	WhatAr string
 	Status string
+	Hidden int64
 }
 
 type Project struct {
@@ -143,6 +150,7 @@ type Project struct {
 	Github        string
 	Images        string
 	Technologies  string
+	Hidden        int64
 }
 
 type Quote struct {
@@ -158,6 +166,7 @@ type Routine struct {
 	What   string
 	WhatEs string
 	WhatAr string
+	Hidden int64
 }
 
 type Setting struct {
@@ -168,17 +177,19 @@ type Setting struct {
 }
 
 type Setup struct {
-	ID    int64
-	Pos   int64
-	Key   string
-	Value string
+	ID     int64
+	Pos    int64
+	Key    string
+	Value  string
+	Hidden int64
 }
 
 type Social struct {
-	ID    int64
-	Pos   int64
-	Slug  string
-	Label string
+	ID     int64
+	Pos    int64
+	Slug   string
+	Label  string
+	Hidden int64
 }
 
 type TechGroup struct {
@@ -216,4 +227,5 @@ type Work struct {
 	BulletsEs string
 	BulletsAr string
 	Tech      string
+	Hidden    int64
 }

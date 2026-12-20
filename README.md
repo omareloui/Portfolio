@@ -5,7 +5,7 @@ My portfolio website: a single Go binary rendering [templ](https://templ.guide) 
 - Pixel bento layout with GSAP animations (vendored, no CDN)
 - English, Spanish and Egyptian Arabic (RTL), served under `/`, `/es` and `/ar`
 - Home, personal page, guestbook and privacy notice; `/resume` (or `/cv`) proxies the resume PDF
-- Admin at `/admin`: edit content and translations, upload images, toggle languages and the personal page, refetch the resume, and download or import the SQLite database
+- Admin at `/admin`: edit content and translations, upload images, toggle languages, the personal page and any tile or single row (project, job, shelf item…), refetch the resume, and download or import the SQLite database
 - First-party analytics in the same database (no Google Analytics), shown at `/admin/analytics`
 
 ## Requirements

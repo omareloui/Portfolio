@@ -202,7 +202,9 @@ func (s *Server) pageComponents(all content.Snapshots, year int) map[string]temp
 		priv.Description = snap.T("privacy.description")
 
 		pages[l.Href("/")] = view.Home(home, snap, view.HomeExtra{ResumeLabel: s.resume.label(snap)})
-		pages[l.Href("/guestbook")] = view.Guestbook(gb, snap)
+		if snap.Settings.Shown("guestbook") {
+			pages[l.Href("/guestbook")] = view.Guestbook(gb, snap)
+		}
 		pages[l.Href("/privacy")] = view.Privacy(priv, snap)
 		if !snap.Settings.PersonalDisabled {
 			pages[l.Href("/personal")] = view.Personal(personal, snap)

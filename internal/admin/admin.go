@@ -61,6 +61,8 @@ func New(cfg Config) *Admin {
 	m.HandleFunc("GET /admin/settings", a.authed(a.settingsPage))
 	m.HandleFunc("POST /admin/settings", a.authed(a.settingsPost))
 	m.HandleFunc("POST /admin/settings/resume", a.authed(a.refreshResume))
+	m.HandleFunc("GET /admin/visibility", a.authed(a.visibilityPage))
+	m.HandleFunc("POST /admin/visibility", a.authed(a.visibilityPost))
 	m.HandleFunc("GET /admin/backup", a.authed(a.backupPage))
 	m.HandleFunc("GET /admin/backup/download", a.authed(a.downloadDB))
 	m.HandleFunc("POST /admin/backup/import", a.authed(a.importDB))
@@ -579,17 +581,26 @@ func (a *Admin) remove(w http.ResponseWriter, r *http.Request) {
 	redirectFlash(w, r, "/admin/"+res.Slug, "ok", "Deleted.")
 }
 
-func (a *Admin) settingsPage(w http.ResponseWriter, r *http.Request) {
+// settingVals reads every setting into form values, translations included.
+func (a *Admin) settingVals(ctx context.Context) (map[string]string, error) {
 	vals := map[string]string{}
-	rows, err := a.cfg.DB.RQ.ListSettings(r.Context())
+	rows, err := a.cfg.DB.RQ.ListSettings(ctx)
 	if err != nil {
-		a.cfg.OnError(w, r, err)
-		return
+		return nil, err
 	}
 	for _, kv := range rows {
 		vals[kv.Key] = kv.Value
 		vals[i18n.ES.Col(kv.Key)] = kv.ValueEs
 		vals[i18n.AR.Col(kv.Key)] = kv.ValueAr
+	}
+	return vals, nil
+}
+
+func (a *Admin) settingsPage(w http.ResponseWriter, r *http.Request) {
+	vals, err := a.settingVals(r.Context())
+	if err != nil {
+		a.cfg.OnError(w, r, err)
+		return
 	}
 	resume := ""
 	if a.cfg.Resume != nil {
@@ -599,6 +610,22 @@ func (a *Admin) settingsPage(w http.ResponseWriter, r *http.Request) {
 	a.page(w, r, http.StatusOK, "Settings", func() error {
 		return Settings(a.chrome("Settings"), vals, resume, msg, kind).Render(r.Context(), w)
 	})
+}
+
+func (a *Admin) visibilityPage(w http.ResponseWriter, r *http.Request) {
+	vals, err := a.settingVals(r.Context())
+	if err != nil {
+		a.cfg.OnError(w, r, err)
+		return
+	}
+	msg, kind := flash(r)
+	a.page(w, r, http.StatusOK, "Visibility", func() error {
+		return Visibility(a.chrome("Visibility"), vals, msg, kind).Render(r.Context(), w)
+	})
+}
+
+func (a *Admin) visibilityPost(w http.ResponseWriter, r *http.Request) {
+	a.saveSettings(w, r, VisibilityKeys, "/admin/visibility")
 }
 
 // refreshResume re-downloads the resume PDF now instead of waiting for the
@@ -618,6 +645,12 @@ func (a *Admin) refreshResume(w http.ResponseWriter, r *http.Request) {
 }
 
 func (a *Admin) settingsPost(w http.ResponseWriter, r *http.Request) {
+	a.saveSettings(w, r, SettingKeys, "/admin/settings")
+}
+
+// saveSettings upserts the settings in fields from the posted form and
+// redirects back to the page the form is on.
+func (a *Admin) saveSettings(w http.ResponseWriter, r *http.Request, fields []Field, back string) {
 	formMsg, err := readForm(w, r, 64<<10)
 	if r.MultipartForm != nil {
 		defer r.MultipartForm.RemoveAll()
@@ -627,26 +660,26 @@ func (a *Admin) settingsPost(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	if formMsg != "" {
-		redirectFlash(w, r, "/admin/settings", "err", formMsg)
+		redirectFlash(w, r, back, "err", formMsg)
 		return
 	}
-	fake := &Resource{Fields: SettingKeys}
+	fake := &Resource{Fields: fields}
 	args, err := parseForm(fake, r.PostForm)
 	if err != nil {
-		redirectFlash(w, r, "/admin/settings", "err", err.Error())
+		redirectFlash(w, r, back, "err", err.Error())
 		return
 	}
 	vals := argMap(fake, args)
 	if tz, _ := vals["time_zone"].(string); tz != "" {
 		if _, err := time.LoadLocation(tz); err != nil {
-			redirectFlash(w, r, "/admin/settings", "err", "Unknown time zone: "+tz)
+			redirectFlash(w, r, back, "err", "Unknown time zone: "+tz)
 			return
 		}
 	}
-	undoUploads, err := a.attachUploads(SettingKeys, r, vals)
+	undoUploads, err := a.attachUploads(fields, r, vals)
 	if err != nil {
 		if msg, ok := uploadErr(err); ok {
-			redirectFlash(w, r, "/admin/settings", "err", msg)
+			redirectFlash(w, r, back, "err", msg)
 			return
 		}
 		a.cfg.OnError(w, r, err)
@@ -665,7 +698,7 @@ func (a *Admin) settingsPost(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	defer tx.Rollback()
-	for _, f := range SettingKeys {
+	for _, f := range fields {
 		// Settings without translations keep empty value_es / value_ar.
 		es, ar := vals[i18n.ES.Col(f.Col)], vals[i18n.AR.Col(f.Col)]
 		if !f.I18n {
@@ -685,7 +718,7 @@ func (a *Admin) settingsPost(w http.ResponseWriter, r *http.Request) {
 	}
 	saved = true
 	a.reload(ctx)
-	redirectFlash(w, r, "/admin/settings", "ok", "Saved.")
+	redirectFlash(w, r, back, "ok", "Saved.")
 }
 
 func (a *Admin) reload(ctx context.Context) {

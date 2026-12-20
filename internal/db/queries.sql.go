@@ -204,7 +204,7 @@ func (q *Queries) LastRolledDay(ctx context.Context) (string, error) {
 }
 
 const listCounters = `-- name: ListCounters :many
-SELECT id, pos, value, label, label_es, label_ar, raw, suffix FROM counters ORDER BY pos, id
+SELECT id, pos, value, label, label_es, label_ar, raw, suffix, hidden FROM counters ORDER BY pos, id
 `
 
 func (q *Queries) ListCounters(ctx context.Context) ([]Counter, error) {
@@ -225,6 +225,7 @@ func (q *Queries) ListCounters(ctx context.Context) ([]Counter, error) {
 			&i.LabelAr,
 			&i.Raw,
 			&i.Suffix,
+			&i.Hidden,
 		); err != nil {
 			return nil, err
 		}
@@ -240,7 +241,7 @@ func (q *Queries) ListCounters(ctx context.Context) ([]Counter, error) {
 }
 
 const listFavorites = `-- name: ListFavorites :many
-SELECT id, pos, kind, title, title_es, title_ar, creator, year, note, note_es, note_ar, cover FROM favorites ORDER BY kind, pos, id
+SELECT id, pos, kind, title, title_es, title_ar, creator, year, note, note_es, note_ar, cover, hidden FROM favorites ORDER BY kind, pos, id
 `
 
 func (q *Queries) ListFavorites(ctx context.Context) ([]Favorite, error) {
@@ -265,6 +266,7 @@ func (q *Queries) ListFavorites(ctx context.Context) ([]Favorite, error) {
 			&i.NoteEs,
 			&i.NoteAr,
 			&i.Cover,
+			&i.Hidden,
 		); err != nil {
 			return nil, err
 		}
@@ -280,7 +282,7 @@ func (q *Queries) ListFavorites(ctx context.Context) ([]Favorite, error) {
 }
 
 const listGreetings = `-- name: ListGreetings :many
-SELECT id, pos, text FROM greetings ORDER BY pos, id
+SELECT id, pos, text, hidden FROM greetings ORDER BY pos, id
 `
 
 func (q *Queries) ListGreetings(ctx context.Context) ([]Greeting, error) {
@@ -292,7 +294,12 @@ func (q *Queries) ListGreetings(ctx context.Context) ([]Greeting, error) {
 	items := []Greeting{}
 	for rows.Next() {
 		var i Greeting
-		if err := rows.Scan(&i.ID, &i.Pos, &i.Text); err != nil {
+		if err := rows.Scan(
+			&i.ID,
+			&i.Pos,
+			&i.Text,
+			&i.Hidden,
+		); err != nil {
 			return nil, err
 		}
 		items = append(items, i)
@@ -389,7 +396,7 @@ func (q *Queries) ListHeartState(ctx context.Context) ([]ListHeartStateRow, erro
 }
 
 const listHobbies = `-- name: ListHobbies :many
-SELECT id, pos, title, title_es, title_ar, body, body_es, body_ar, tone, link_label, link_label_es, link_label_ar, link_href, images FROM hobbies ORDER BY pos, id
+SELECT id, pos, title, title_es, title_ar, body, body_es, body_ar, tone, link_label, link_label_es, link_label_ar, link_href, images, hidden FROM hobbies ORDER BY pos, id
 `
 
 func (q *Queries) ListHobbies(ctx context.Context) ([]Hobby, error) {
@@ -416,6 +423,7 @@ func (q *Queries) ListHobbies(ctx context.Context) ([]Hobby, error) {
 			&i.LinkLabelAr,
 			&i.LinkHref,
 			&i.Images,
+			&i.Hidden,
 		); err != nil {
 			return nil, err
 		}
@@ -431,7 +439,7 @@ func (q *Queries) ListHobbies(ctx context.Context) ([]Hobby, error) {
 }
 
 const listLanguages = `-- name: ListLanguages :many
-SELECT id, pos, name, name_es, name_ar, level, level_es, level_ar, pct FROM languages ORDER BY pos, id
+SELECT id, pos, name, name_es, name_ar, level, level_es, level_ar, pct, hidden FROM languages ORDER BY pos, id
 `
 
 func (q *Queries) ListLanguages(ctx context.Context) ([]Language, error) {
@@ -453,6 +461,7 @@ func (q *Queries) ListLanguages(ctx context.Context) ([]Language, error) {
 			&i.LevelEs,
 			&i.LevelAr,
 			&i.Pct,
+			&i.Hidden,
 		); err != nil {
 			return nil, err
 		}
@@ -468,7 +477,7 @@ func (q *Queries) ListLanguages(ctx context.Context) ([]Language, error) {
 }
 
 const listNowLines = `-- name: ListNowLines :many
-SELECT id, pos, text, text_es, text_ar, link_label, link_label_es, link_label_ar, link_href FROM now_lines ORDER BY pos, id
+SELECT id, pos, text, text_es, text_ar, link_label, link_label_es, link_label_ar, link_href, hidden FROM now_lines ORDER BY pos, id
 `
 
 func (q *Queries) ListNowLines(ctx context.Context) ([]NowLine, error) {
@@ -490,6 +499,7 @@ func (q *Queries) ListNowLines(ctx context.Context) ([]NowLine, error) {
 			&i.LinkLabelEs,
 			&i.LinkLabelAr,
 			&i.LinkHref,
+			&i.Hidden,
 		); err != nil {
 			return nil, err
 		}
@@ -505,7 +515,7 @@ func (q *Queries) ListNowLines(ctx context.Context) ([]NowLine, error) {
 }
 
 const listPlans = `-- name: ListPlans :many
-SELECT id, pos, what, what_es, what_ar, status FROM plans ORDER BY pos, id
+SELECT id, pos, what, what_es, what_ar, status, hidden FROM plans ORDER BY pos, id
 `
 
 func (q *Queries) ListPlans(ctx context.Context) ([]Plan, error) {
@@ -524,6 +534,7 @@ func (q *Queries) ListPlans(ctx context.Context) ([]Plan, error) {
 			&i.WhatEs,
 			&i.WhatAr,
 			&i.Status,
+			&i.Hidden,
 		); err != nil {
 			return nil, err
 		}
@@ -539,7 +550,7 @@ func (q *Queries) ListPlans(ctx context.Context) ([]Plan, error) {
 }
 
 const listProjects = `-- name: ListProjects :many
-SELECT id, pos, title, subtitle, subtitle_es, subtitle_ar, description, description_es, description_ar, tone, link, github, images, technologies FROM projects ORDER BY pos, id
+SELECT id, pos, title, subtitle, subtitle_es, subtitle_ar, description, description_es, description_ar, tone, link, github, images, technologies, hidden FROM projects ORDER BY pos, id
 `
 
 func (q *Queries) ListProjects(ctx context.Context) ([]Project, error) {
@@ -566,6 +577,7 @@ func (q *Queries) ListProjects(ctx context.Context) ([]Project, error) {
 			&i.Github,
 			&i.Images,
 			&i.Technologies,
+			&i.Hidden,
 		); err != nil {
 			return nil, err
 		}
@@ -581,7 +593,7 @@ func (q *Queries) ListProjects(ctx context.Context) ([]Project, error) {
 }
 
 const listRoutine = `-- name: ListRoutine :many
-SELECT id, pos, time, what, what_es, what_ar FROM routine ORDER BY pos, id
+SELECT id, pos, time, what, what_es, what_ar, hidden FROM routine ORDER BY pos, id
 `
 
 func (q *Queries) ListRoutine(ctx context.Context) ([]Routine, error) {
@@ -600,6 +612,7 @@ func (q *Queries) ListRoutine(ctx context.Context) ([]Routine, error) {
 			&i.What,
 			&i.WhatEs,
 			&i.WhatAr,
+			&i.Hidden,
 		); err != nil {
 			return nil, err
 		}
@@ -650,7 +663,7 @@ func (q *Queries) ListSettings(ctx context.Context) ([]Setting, error) {
 }
 
 const listSetup = `-- name: ListSetup :many
-SELECT id, pos, "key", value FROM setup ORDER BY pos, id
+SELECT id, pos, "key", value, hidden FROM setup ORDER BY pos, id
 `
 
 func (q *Queries) ListSetup(ctx context.Context) ([]Setup, error) {
@@ -667,6 +680,7 @@ func (q *Queries) ListSetup(ctx context.Context) ([]Setup, error) {
 			&i.Pos,
 			&i.Key,
 			&i.Value,
+			&i.Hidden,
 		); err != nil {
 			return nil, err
 		}
@@ -682,7 +696,7 @@ func (q *Queries) ListSetup(ctx context.Context) ([]Setup, error) {
 }
 
 const listSocials = `-- name: ListSocials :many
-SELECT id, pos, slug, label FROM socials ORDER BY pos, id
+SELECT id, pos, slug, label, hidden FROM socials ORDER BY pos, id
 `
 
 func (q *Queries) ListSocials(ctx context.Context) ([]Social, error) {
@@ -699,6 +713,7 @@ func (q *Queries) ListSocials(ctx context.Context) ([]Social, error) {
 			&i.Pos,
 			&i.Slug,
 			&i.Label,
+			&i.Hidden,
 		); err != nil {
 			return nil, err
 		}
@@ -812,7 +827,7 @@ func (q *Queries) ListVoterHearts(ctx context.Context, voter string) ([]int64, e
 }
 
 const listWork = `-- name: ListWork :many
-SELECT id, pos, from_date, to_date, title, title_es, title_ar, company, link, bullets, bullets_es, bullets_ar, tech FROM work ORDER BY pos, id
+SELECT id, pos, from_date, to_date, title, title_es, title_ar, company, link, bullets, bullets_es, bullets_ar, tech, hidden FROM work ORDER BY pos, id
 `
 
 func (q *Queries) ListWork(ctx context.Context) ([]Work, error) {
@@ -838,6 +853,7 @@ func (q *Queries) ListWork(ctx context.Context) ([]Work, error) {
 			&i.BulletsEs,
 			&i.BulletsAr,
 			&i.Tech,
+			&i.Hidden,
 		); err != nil {
 			return nil, err
 		}

@@ -13,7 +13,7 @@ templ Privacy(p Page, s *content.Snapshot) {
 			@card(CardProps{Span: 12, Label: s.T("footer.privacy"), Class: "privacy", Tag: "section", Attrs: map[string]any{"aria-labelledby": "privacy-title"}}) {
 				<h1 id="privacy-title" class="privacy__title">{ s.T("pv.heading") }<span class="accent">.</span></h1>
 				<p class="privacy__lead">
-					@inline(p.Lang, s.T("pv.lead"), inlineOpts{})
+					@inline(p.Lang, s.T("pv.lead"), inlineOpts{Drop: dropHrefs(s)})
 				</p>
 				<h2>{ s.T("pv.collect_h") }</h2>
 				<ul>
@@ -31,10 +31,10 @@ templ Privacy(p Page, s *content.Snapshot) {
 				<p>{ s.T("pv.optout") }</p>
 				<button class="btn btn--sm" type="button" data-consent-open hidden>{ s.T("pv.change") }</button>
 				<p>
-					@inline(p.Lang, s.T("pv.contact"), inlineOpts{})
+					@inline(p.Lang, s.T("pv.contact"), inlineOpts{Drop: dropHrefs(s)})
 				</p>
 				<p class="privacy__credit">
-					@inline(p.Lang, s.T("pv.geo"), inlineOpts{})
+					@inline(p.Lang, s.T("pv.geo"), inlineOpts{Drop: dropHrefs(s)})
 				</p>
 			}
 		</div>

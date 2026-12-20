@@ -4,6 +4,7 @@ import (
 	"slices"
 	"strings"
 
+	"github.com/omareloui/portfolio/internal/content"
 	"github.com/omareloui/portfolio/internal/i18n"
 )
 
@@ -179,16 +180,17 @@ var Resources = []*Resource{
 	},
 	{
 		Slug: "now", Page: "Home", Title: "Now", Table: "now_lines", Ordered: true,
-		List: []string{"pos", "text", "link_label"},
+		List: []string{"pos", "text", "link_label", "hidden"},
 		Fields: []Field{
 			{Col: "text", Label: "Text", Kind: Text, I18n: true},
 			{Col: "link_label", Label: "Link label", Kind: Text, Opt: true, I18n: true},
 			{Col: "link_href", Label: "Link URL", Kind: URL, Opt: true},
+			{Col: "hidden", Label: "Hidden", Kind: Bool, Hint: "Keep it, but don't show it on the site."},
 		},
 	},
 	{
 		Slug: "work", Page: "Home", Title: "Work", Table: "work", Ordered: true,
-		List: []string{"pos", "company", "title", "from_date", "to_date"},
+		List: []string{"pos", "company", "title", "from_date", "to_date", "hidden"},
 		Fields: []Field{
 			{Col: "company", Label: "Company", Kind: Text},
 			{Col: "title", Label: "Title", Kind: Text, I18n: true},
@@ -197,11 +199,12 @@ var Resources = []*Resource{
 			{Col: "link", Label: "Company URL", Kind: URL, Opt: true},
 			{Col: "bullets", Label: "Bullets", Kind: Lines, Opt: true, Hint: "One per line.", I18n: true},
 			{Col: "tech", Label: "Tech", Kind: Lines, Opt: true, Hint: "One per line."},
+			{Col: "hidden", Label: "Hidden", Kind: Bool, Hint: "Keep it, but don't show it on the site."},
 		},
 	},
 	{
 		Slug: "projects", Page: "Home", Title: "Projects", Table: "projects", Ordered: true,
-		List: []string{"pos", "title", "subtitle"},
+		List: []string{"pos", "title", "subtitle", "hidden"},
 		Fields: []Field{
 			{Col: "title", Label: "Title", Kind: Text},
 			{Col: "subtitle", Label: "Subtitle", Kind: Text, Opt: true, I18n: true},
@@ -211,6 +214,7 @@ var Resources = []*Resource{
 			{Col: "github", Label: "Source URL", Kind: URL, Opt: true},
 			{Col: "images", Label: "Images", Kind: Images, Upload: "projects", Opt: true, Hint: "Upload screenshots or paste paths, one per line; the first is the card's cover."},
 			{Col: "technologies", Label: "Technologies", Kind: Lines, Opt: true, Hint: "One per line; the first 5 show on the card."},
+			{Col: "hidden", Label: "Hidden", Kind: Bool, Hint: "Keep it, but don't show it on the site."},
 		},
 	},
 	{
@@ -226,15 +230,16 @@ var Resources = []*Resource{
 	},
 	{
 		Slug: "socials", Page: "Home", Title: "Socials", Table: "socials", Ordered: true,
-		List: []string{"pos", "label", "slug"},
+		List: []string{"pos", "label", "slug", "hidden"},
 		Fields: []Field{
 			{Col: "label", Label: "Label", Kind: Text},
 			{Col: "slug", Label: "Short-link slug", Kind: Text, Hint: "Links to links.omareloui.com/<slug>"},
+			{Col: "hidden", Label: "Hidden", Kind: Bool, Hint: "Keep it, but don't show it on the site."},
 		},
 	},
 	{
 		Slug: "hobbies", Page: "Personal", Title: "Hobbies", Table: "hobbies", Ordered: true,
-		List: []string{"pos", "title"},
+		List: []string{"pos", "title", "hidden"},
 		Fields: []Field{
 			{Col: "title", Label: "Title", Kind: Text, I18n: true},
 			{Col: "body", Label: "Body", Kind: Textarea, Opt: true, I18n: true},
@@ -242,11 +247,12 @@ var Resources = []*Resource{
 			{Col: "link_label", Label: "Link label", Kind: Text, Opt: true, I18n: true},
 			{Col: "link_href", Label: "Link URL", Kind: URL, Opt: true},
 			{Col: "images", Label: "Photos", Kind: Images, Upload: "hobbies", Opt: true, Hint: "Upload photos or paste paths, one per line. Empty shows a “photo soon” placeholder."},
+			{Col: "hidden", Label: "Hidden", Kind: Bool, Hint: "Keep it, but don't show it on the site."},
 		},
 	},
 	{
 		Slug: "shelf", Page: "Personal", Title: "Shelf", Table: "favorites", Ordered: true, OrderBy: "kind, pos, id",
-		List: []string{"kind", "pos", "title", "creator"},
+		List: []string{"kind", "pos", "title", "creator", "hidden"},
 		Fields: []Field{
 			{Col: "kind", Label: "Kind", Kind: Select, Options: []string{"movie", "game", "book"}},
 			{Col: "title", Label: "Title", Kind: Text, I18n: true},
@@ -254,54 +260,60 @@ var Resources = []*Resource{
 			{Col: "year", Label: "Year", Kind: Text, Opt: true},
 			{Col: "note", Label: "Note", Kind: Text, Opt: true, I18n: true, Hint: "One line on why it stuck."},
 			{Col: "cover", Label: "Cover", Kind: Image, Upload: "shelf", Opt: true, Hint: "Upload a cover or paste a path. Uploading replaces the current one."},
+			{Col: "hidden", Label: "Hidden", Kind: Bool, Hint: "Keep it, but don't show it on the site."},
 		},
 	},
 	{
 		Slug: "greetings", Page: "Personal", Title: "Greetings", Table: "greetings", Ordered: true,
-		List:   []string{"pos", "text"},
-		Fields: []Field{{Col: "text", Label: "Greeting", Kind: Text}},
+		List:   []string{"pos", "text", "hidden"},
+		Fields: []Field{{Col: "text", Label: "Greeting", Kind: Text}, {Col: "hidden", Label: "Hidden", Kind: Bool, Hint: "Keep it, but don't show it on the site."}},
 	},
 	{
 		Slug: "languages", Page: "Personal", Title: "Languages", Table: "languages", Ordered: true,
-		List: []string{"pos", "name", "level", "pct"},
+		List: []string{"pos", "name", "level", "pct", "hidden"},
 		Fields: []Field{
 			{Col: "name", Label: "Name", Kind: Text, I18n: true},
 			{Col: "level", Label: "Level", Kind: Text, I18n: true},
 			{Col: "pct", Label: "Percent", Kind: Int, Hint: "0–100"},
+			{Col: "hidden", Label: "Hidden", Kind: Bool, Hint: "Keep it, but don't show it on the site."},
 		},
 	},
 	{
 		Slug: "setup", Page: "Personal", Title: "Setup", Table: "setup", Ordered: true,
-		List: []string{"pos", "key", "value"},
+		List: []string{"pos", "key", "value", "hidden"},
 		Fields: []Field{
 			{Col: "key", Label: "Key", Kind: Text},
 			{Col: "value", Label: "Value", Kind: Text},
+			{Col: "hidden", Label: "Hidden", Kind: Bool, Hint: "Keep it, but don't show it on the site."},
 		},
 	},
 	{
 		Slug: "routine", Page: "Personal", Title: "Routine", Table: "routine", Ordered: true,
-		List: []string{"pos", "time", "what"},
+		List: []string{"pos", "time", "what", "hidden"},
 		Fields: []Field{
 			{Col: "time", Label: "Time", Kind: Text, Hint: "e.g. 07:30"},
 			{Col: "what", Label: "What", Kind: Text, I18n: true},
+			{Col: "hidden", Label: "Hidden", Kind: Bool, Hint: "Keep it, but don't show it on the site."},
 		},
 	},
 	{
 		Slug: "plans", Page: "Personal", Title: "Plans", Table: "plans", Ordered: true,
-		List: []string{"pos", "what", "status"},
+		List: []string{"pos", "what", "status", "hidden"},
 		Fields: []Field{
 			{Col: "what", Label: "What", Kind: Text, I18n: true},
 			{Col: "status", Label: "Status", Kind: Select, Options: []string{"done", "ongoing", "planned"}},
+			{Col: "hidden", Label: "Hidden", Kind: Bool, Hint: "Keep it, but don't show it on the site."},
 		},
 	},
 	{
 		Slug: "counters", Page: "Personal", Title: "Counters", Table: "counters", Ordered: true,
-		List: []string{"pos", "value", "label"},
+		List: []string{"pos", "value", "label", "hidden"},
 		Fields: []Field{
 			{Col: "value", Label: "Value", Kind: Int},
 			{Col: "label", Label: "Label", Kind: Text, I18n: true},
 			{Col: "suffix", Label: "Suffix", Kind: Text, Opt: true, Hint: "e.g. +"},
 			{Col: "raw", Label: "Count up from value − 30 (for years)", Kind: Bool},
+			{Col: "hidden", Label: "Hidden", Kind: Bool, Hint: "Keep it, but don't show it on the site."},
 		},
 	},
 }
@@ -325,10 +337,26 @@ var SettingKeys = []Field{
 	{Group: "Home", Col: "now_updated", Label: "“Now” updated", Kind: Month, Hint: "YYYY-MM, e.g. 2026-12"},
 	{Group: "Home", Col: "resume_url", Label: "Resume PDF URL", Kind: URL, Opt: true, Hint: "Fetched hourly and served at /resume."},
 	{Group: "Personal", Col: "tinker_images", Label: "Tinkering photos", Kind: Images, Upload: "tinker", Opt: true, Hint: "Personal page's tinkering card. Upload photos or paste paths, one per line; the first shows, clicking opens them all. Empty shows a placeholder."},
-	{Group: "Personal", Col: "personal_disabled", Label: "Hide personal page", Kind: Bool, Hint: "/personal returns 404 and every link to it disappears."},
 	{Group: "Languages", Col: "lang_es_disabled", Label: "Disable Spanish", Kind: Bool, Hint: "/es pages redirect to English and the language drops out of the switcher, hreflang and sitemap. Translations are kept."},
 	{Group: "Languages", Col: "lang_ar_disabled", Label: "Disable Arabic", Kind: Bool, Hint: "/ar pages redirect to English and the language drops out of the switcher, hreflang and sitemap. Translations are kept."},
 }
+
+// VisibilityKeys is the visibility form: one checkbox per hideable tile,
+// grouped by page, plus the switch for the whole personal page.
+var VisibilityKeys = func() []Field {
+	var out []Field
+	for _, page := range []string{"Home", "Personal", "Site"} {
+		if page == "Personal" {
+			out = append(out, Field{Group: page, Col: "personal_disabled", Label: "Hide the whole personal page", Kind: Bool, Hint: "/personal returns 404 and every link to it disappears."})
+		}
+		for _, t := range content.Tiles {
+			if t.Page == page {
+				out = append(out, Field{Group: page, Col: content.HideKey(t.Key), Label: "Hide " + strings.ToLower(t.Label[:1]) + t.Label[1:], Kind: Bool, Hint: t.Hint})
+			}
+		}
+	}
+	return out
+}()
 
 // FieldGroup is one fieldset of the settings form.
 type FieldGroup struct {
@@ -336,10 +364,10 @@ type FieldGroup struct {
 	Fields []Field
 }
 
-// settingGroups splits SettingKeys by Group, in order of first appearance.
-func settingGroups() []FieldGroup {
+// fieldGroups splits fields by Group, in order of first appearance.
+func fieldGroups(fields []Field) []FieldGroup {
 	var out []FieldGroup
-	for _, f := range SettingKeys {
+	for _, f := range fields {
 		if n := len(out); n > 0 && out[n-1].Name == f.Group {
 			out[n-1].Fields = append(out[n-1].Fields, f)
 			continue
@@ -379,6 +407,7 @@ var Nav = func() []NavGroup {
 		}
 		if page == "Site" {
 			g.Links = append(g.Links, NavLink{Title: "Settings", URL: "/admin/settings", Slug: "settings"})
+			g.Links = append(g.Links, NavLink{Title: "Visibility", URL: "/admin/visibility", Slug: "visibility"})
 		}
 		for _, r := range Resources {
 			if r.Page == page {

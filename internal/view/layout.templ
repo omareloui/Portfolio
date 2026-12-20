@@ -135,12 +135,16 @@ templ header(p Page, s *content.Snapshot) {
 				</div>
 			}
 			<div class="nav__end">
-				<a href={ templ.SafeURL(p.Href("/guestbook")) } class="nav__link" aria-current={ ariaCurrent(p.Path, "/guestbook") }>
-					<span data-scramble>{ s.T("nav.guestbook") }</span>
-				</a>
-				<a href="/resume" target="_blank" rel="noopener" class="nav__link nav__resume">
-					<span data-scramble>{ s.T("nav.resume") }</span> ↗
-				</a>
+				if s.Settings.Shown("guestbook") {
+					<a href={ templ.SafeURL(p.Href("/guestbook")) } class="nav__link" aria-current={ ariaCurrent(p.Path, "/guestbook") }>
+						<span data-scramble>{ s.T("nav.guestbook") }</span>
+					</a>
+				}
+				if s.Settings.Shown("resume") {
+					<a href="/resume" target="_blank" rel="noopener" class="nav__link nav__resume">
+						<span data-scramble>{ s.T("nav.resume") }</span> ↗
+					</a>
+				}
 				if len(s.Settings.Langs) > 1 {
 					@langSwitch(p, s)
 				}
@@ -192,7 +196,7 @@ templ langList(p Page, s *content.Snapshot, class string) {
 templ consentBanner(p Page, s *content.Snapshot) {
 	<section class="consent" data-consent hidden aria-label={ s.T("consent.aria") }>
 		<p class="consent__text">
-			@inline(p.Lang, s.T("consent.text"), inlineOpts{})
+			@inline(p.Lang, s.T("consent.text"), inlineOpts{Drop: dropHrefs(s)})
 		</p>
 		<div class="consent__actions">
 			<button class="btn btn--sm" type="button" data-consent-choice="no">{ s.T("consent.decline") }</button>
@@ -206,7 +210,9 @@ templ footer(p Page, s *content.Snapshot) {
 		<div class="site-footer__inner">
 			<p>© { strconv.Itoa(p.Year) } { s.T("site.name") }</p>
 			<nav class="site-footer__links" aria-label={ s.T("footer.aria") }>
-				<a href={ templ.SafeURL(p.Href("/guestbook")) }>{ s.T("nav.guestbook") }</a>
+				if s.Settings.Shown("guestbook") {
+					<a href={ templ.SafeURL(p.Href("/guestbook")) }>{ s.T("nav.guestbook") }</a>
+				}
 				<a href={ templ.SafeURL(p.Href("/privacy")) }>{ s.T("footer.privacy") }</a>
 				<a href={ templ.SafeURL(content.LinksURL("portfolio-gh")) } target="_blank" rel="noopener">{ s.T("footer.source") } ↗</a>
 			</nav>

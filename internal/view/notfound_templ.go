@@ -70,7 +70,7 @@ func NotFound(p Page, s *content.Snapshot, q Quote) templ.Component {
 			if templ_7745c5c3_Err != nil {
 				return templ_7745c5c3_Err
 			}
-			templ_7745c5c3_Err = inline(p.Lang, s.T("nf.heading"), inlineOpts{}).Render(ctx, templ_7745c5c3_Buffer)
+			templ_7745c5c3_Err = inline(p.Lang, s.T("nf.heading"), inlineOpts{Drop: dropHrefs(s)}).Render(ctx, templ_7745c5c3_Buffer)
 			if templ_7745c5c3_Err != nil {
 				return templ_7745c5c3_Err
 			}

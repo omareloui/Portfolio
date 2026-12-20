@@ -12,7 +12,7 @@ templ NotFound(p Page, s *content.Snapshot, q Quote) {
 					@dotText("404", "not-found__dots")
 					<p class="not-found__label"><span class="accent">404</span> — { s.T("nf.label") }</p>
 					<h1>
-						@inline(p.Lang, s.T("nf.heading"), inlineOpts{})
+						@inline(p.Lang, s.T("nf.heading"), inlineOpts{Drop: dropHrefs(s)})
 					</h1>
 					<p>{ s.T("nf.body") }</p>
 					<a class="btn btn--primary" href={ templ.SafeURL(p.Href("/")) }>{ s.T("nf.home") }</a>

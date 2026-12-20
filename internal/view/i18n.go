@@ -4,6 +4,7 @@ import (
 	"context"
 	"html"
 	"io"
+	"slices"
 	"strings"
 
 	"github.com/a-h/templ"
@@ -37,9 +38,9 @@ func (p Page) Alternates(langs []i18n.Lang) []alternate {
 
 // inlineOpts tunes inline rendering.
 type inlineOpts struct {
-	// DropHref turns links to this path into plain text (e.g. /personal when
-	// the personal page is hidden).
-	DropHref string
+	// Drop turns links to these paths into plain text (e.g. /personal when
+	// the personal page is hidden; see dropHrefs).
+	Drop []string
 	// Accent is the class for *text* (default "accent").
 	Accent string
 }
@@ -82,7 +83,7 @@ func inline(l i18n.Lang, s string, o inlineOpts) templ.Component {
 				}
 				label, href := s[1:close], strings.TrimSpace(s[close+2:close+end])
 				link, external := linkTarget(l, href)
-				if link == "" || (o.DropHref != "" && href == o.DropHref) {
+				if link == "" || slices.Contains(o.Drop, href) {
 					text(label)
 				} else {
 					b.WriteString(`<a href="` + html.EscapeString(link) + `"`)

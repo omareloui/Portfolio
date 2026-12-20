@@ -102,7 +102,10 @@ func (s *Server) setSitemap(snap *content.Snapshot) {
 	if !snap.Settings.PersonalDisabled {
 		paths = append(paths, "/personal")
 	}
-	paths = append(paths, "/guestbook", "/privacy")
+	if snap.Settings.Shown("guestbook") {
+		paths = append(paths, "/guestbook")
+	}
+	paths = append(paths, "/privacy")
 
 	var b strings.Builder
 	b.WriteString(`<?xml version="1.0" encoding="UTF-8"?>
@@ -189,12 +192,12 @@ func (s *Server) Handler() http.Handler {
 		mux.HandleFunc("GET "+l.Href("/guestbook"), s.page(l.Href("/guestbook")))
 		mux.HandleFunc("GET "+l.Href("/privacy"), s.page(l.Href("/privacy")))
 	}
-	mux.HandleFunc("POST /guestbook", s.handleSign)
-	mux.HandleFunc("GET /guestbook/hearts", s.handleHearts)
-	mux.HandleFunc("POST /guestbook/{id}/heart", s.handleHeart)
+	mux.Handle("POST /guestbook", s.unlessHidden("guestbook", http.HandlerFunc(s.handleSign)))
+	mux.Handle("GET /guestbook/hearts", s.unlessHidden("guestbook", http.HandlerFunc(s.handleHearts)))
+	mux.Handle("POST /guestbook/{id}/heart", s.unlessHidden("guestbook", http.HandlerFunc(s.handleHeart)))
 
-	mux.Handle("GET /resume", s.tracked(analytics.Resume, s.resume))
-	mux.Handle("GET /cv", s.tracked(analytics.Resume, s.resume))
+	mux.Handle("GET /resume", s.unlessHidden("resume", s.tracked(analytics.Resume, s.resume)))
+	mux.Handle("GET /cv", s.unlessHidden("resume", s.tracked(analytics.Resume, s.resume)))
 	mux.HandleFunc("POST /a/e", s.handleHit)
 	mux.HandleFunc("POST /a/forget", s.handleForget)
 
@@ -241,6 +244,18 @@ func (s *Server) page(path string) http.HandlerFunc {
 		}
 		p.serve(w, r)
 	}
+}
+
+// unlessHidden serves h only while tile is shown; a tile hidden from the
+// admin takes its endpoints offline with it.
+func (s *Server) unlessHidden(tile string, h http.Handler) http.Handler {
+	return http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		if !s.store.Get(i18n.EN).Settings.Shown(tile) {
+			s.notFound(w, r)
+			return
+		}
+		h.ServeHTTP(w, r)
+	})
 }
 
 func (s *Server) static(ctype string, body []byte) http.HandlerFunc {

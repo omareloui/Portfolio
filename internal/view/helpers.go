@@ -3,6 +3,7 @@ package view
 import (
 	"fmt"
 	"math"
+	"slices"
 	"strconv"
 	"strings"
 	"sync"
@@ -157,15 +158,83 @@ type CardProps struct {
 	Attrs    map[string]any
 }
 
-// guestbookCard widens to fill the row the "off the clock" card leaves
-// behind when the personal page is disabled.
-func guestbookCard(pg Page, s *content.Snapshot) CardProps {
-	p := CardProps{Span: 4, SpanMd: 6, Href: pg.Href("/guestbook"), Tone: "#e85050", Class: "guestbook-link", Label: s.T("label.guestbook")}
-	personalDisabled := s.Settings.PersonalDisabled
-	if personalDisabled {
-		p.Span, p.SpanMd = 9, 12
+// rowCard is one card of a fixed bento row, for fillRow.
+type rowCard struct {
+	Span, SpanMd int
+	Shown        bool
+	Fixed        bool // keeps its width while the others absorb a gap
+}
+
+// fillRow widens the shown cards of a row so hidden ones leave no gap: on
+// desktop the row's spans add up to 12; on tablets its SpanMd values are
+// split into runs of 12 and each run is filled the same way.
+func fillRow(cards ...rowCard) []rowCard {
+	out := slices.Clone(cards)
+	idx := make([]int, len(out))
+	for i := range idx {
+		idx[i] = i
 	}
-	return p
+	fillSpans(out, idx, func(c *rowCard) *int { return &c.Span })
+	var run []int
+	sum := 0
+	for i, c := range cards {
+		run = append(run, i)
+		if sum += c.SpanMd; sum >= 12 {
+			fillSpans(out, run, func(c *rowCard) *int { return &c.SpanMd })
+			run, sum = nil, 0
+		}
+	}
+	if len(run) > 0 {
+		fillSpans(out, run, func(c *rowCard) *int { return &c.SpanMd })
+	}
+	return out
+}
+
+// fillSpans shares the columns of the hidden cards in run among the shown
+// ones that may grow (all shown ones when every survivor is Fixed); the first
+// of them takes any remainder.
+func fillSpans(cards []rowCard, run []int, span func(*rowCard) *int) {
+	free := 0
+	var grow, shown []int
+	for _, i := range run {
+		if !cards[i].Shown {
+			free += *span(&cards[i])
+			continue
+		}
+		shown = append(shown, i)
+		if !cards[i].Fixed {
+			grow = append(grow, i)
+		}
+	}
+	if len(grow) == 0 {
+		grow = shown
+	}
+	if free == 0 || len(grow) == 0 {
+		return
+	}
+	each, rest := free/len(grow), free%len(grow)
+	for k, i := range grow {
+		*span(&cards[i]) += each
+		if k == 0 {
+			*span(&cards[i]) += rest
+		}
+	}
+}
+
+// dropHrefs are the site paths turned off from the admin: links to them in
+// copy become plain text.
+func dropHrefs(s *content.Snapshot) []string {
+	var out []string
+	if s.Settings.PersonalDisabled {
+		out = append(out, "/personal")
+	}
+	if !s.Settings.Shown("guestbook") {
+		out = append(out, "/guestbook")
+	}
+	if !s.Settings.Shown("resume") {
+		out = append(out, "/resume", "/cv")
+	}
+	return out
 }
 
 func (p CardProps) style() string {

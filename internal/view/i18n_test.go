@@ -34,8 +34,8 @@ func TestInline(t *testing.T) {
 	if got := render(t, i18n.EN, `[bad](javascript:alert(1))`, inlineOpts{}); strings.Contains(got, "<a") {
 		t.Errorf("unsafe href linked: %s", got)
 	}
-	if got := render(t, i18n.EN, `I [stitch](/personal).`, inlineOpts{DropHref: "/personal"}); got != "I stitch." {
-		t.Errorf("DropHref: %s", got)
+	if got := render(t, i18n.EN, `I [stitch](/personal).`, inlineOpts{Drop: []string{"/personal"}}); got != "I stitch." {
+		t.Errorf("Drop: %s", got)
 	}
 	if got := render(t, i18n.EN, `builds ~~demos~~ backends`, inlineOpts{}); !strings.Contains(got, `<s class="scribble">`) {
 		t.Errorf("scribble: %s", got)

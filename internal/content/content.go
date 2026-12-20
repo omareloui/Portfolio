@@ -28,6 +28,8 @@ type Settings struct {
 	JobTitle     string
 	// PersonalDisabled takes /personal offline and hides links to it.
 	PersonalDisabled bool
+	// Hidden holds the tiles (Tiles keys) turned off from the admin.
+	Hidden map[string]bool
 	// TinkerImages are the photos on the personal page's tinkering card.
 	TinkerImages []string
 	// Langs lists the languages served, English first. Translations of a
@@ -39,6 +41,40 @@ type Settings struct {
 func (s Settings) LangEnabled(l i18n.Lang) bool {
 	return slices.Contains(s.Langs, l)
 }
+
+// Shown reports whether a tile (a Tiles key) is on.
+func (s Settings) Shown(tile string) bool { return !s.Hidden[tile] }
+
+// Tile is a piece of the public site that can be hidden from the admin.
+// Page groups it in the admin; Hint says what else disappears with it.
+type Tile struct{ Key, Page, Label, Hint string }
+
+// Tiles lists every hideable tile, in page order. Hiding one stores
+// HideKey(key) = "1" in settings.
+var Tiles = []Tile{
+	{Key: "now", Page: "Home", Label: "Now"},
+	{Key: "clock", Page: "Home", Label: "Local time"},
+	{Key: "resume", Page: "Home", Label: "Resume", Hint: "Also drops the header link; /resume and /cv return 404."},
+	{Key: "stack_marquee", Page: "Home", Label: "Tech marquee"},
+	{Key: "work", Page: "Home", Label: "Work experience"},
+	{Key: "projects", Page: "Home", Label: "Projects"},
+	{Key: "stack", Page: "Home", Label: "Tech stack"},
+	{Key: "contact", Page: "Home", Label: "Contact", Hint: "Also drops the hero's “get in touch” button."},
+	{Key: "hobbies", Page: "Personal", Label: "Hobbies"},
+	{Key: "greetings", Page: "Personal", Label: "Greetings", Hint: "The typed greeting in the hero and the marquee."},
+	{Key: "setup", Page: "Personal", Label: "Setup"},
+	{Key: "languages", Page: "Personal", Label: "Languages"},
+	{Key: "tinker", Page: "Personal", Label: "Tinkering"},
+	{Key: "routine", Page: "Personal", Label: "Daily routine"},
+	{Key: "plans", Page: "Personal", Label: "Plans"},
+	{Key: "shelf", Page: "Personal", Label: "Shelf"},
+	{Key: "counters", Page: "Personal", Label: "Numbers"},
+	{Key: "guestbook", Page: "Site", Label: "Guestbook", Hint: "/guestbook returns 404, signing and hearts stop, and its header, footer and card links disappear."},
+	{Key: "paint", Page: "Site", Label: "Accent picker", Hint: "The “paint” tile on the home and personal pages."},
+}
+
+// HideKey is the settings key that hides a tile.
+func HideKey(tile string) string { return "hide_" + tile }
 
 // LangDisabledKey is the settings key that takes a translation offline.
 func LangDisabledKey(l i18n.Lang) string { return "lang_" + string(l) + "_disabled" }
@@ -328,6 +364,12 @@ func (r *rows) localize(l i18n.Lang) *Snapshot {
 	for _, kv := range r.settings {
 		off[kv.Key] = kv.Value == "1"
 	}
+	s.Settings.Hidden = make(map[string]bool)
+	for _, t := range Tiles {
+		if off[HideKey(t.Key)] {
+			s.Settings.Hidden[t.Key] = true
+		}
+	}
 	s.Settings.Langs = []i18n.Lang{i18n.EN}
 	for _, tl := range i18n.Translated {
 		if !off[LangDisabledKey(tl)] {
@@ -339,10 +381,16 @@ func (r *rows) localize(l i18n.Lang) *Snapshot {
 	}
 
 	for _, x := range r.socials {
+		if x.Hidden != 0 {
+			continue
+		}
 		s.Socials = append(s.Socials, Social{Label: x.Label, Href: LinksURL(x.Slug)})
 	}
 
 	for _, x := range r.now {
+		if x.Hidden != 0 {
+			continue
+		}
 		s.Now = append(s.Now, NowLine{
 			Text: pick(x.Text, x.TextEs, x.TextAr),
 			Link: optLink(pick(x.LinkLabel, x.LinkLabelEs, x.LinkLabelAr), x.LinkHref),
@@ -350,6 +398,9 @@ func (r *rows) localize(l i18n.Lang) *Snapshot {
 	}
 
 	for _, x := range r.work {
+		if x.Hidden != 0 {
+			continue
+		}
 		w := Work{
 			From: i18n.FormatMonth(l, x.FromDate), To: i18n.FormatMonth(l, x.ToDate),
 			Title: pick(x.Title, x.TitleEs, x.TitleAr), Company: x.Company, Link: x.Link,
@@ -362,6 +413,9 @@ func (r *rows) localize(l i18n.Lang) *Snapshot {
 	}
 
 	for _, x := range r.projects {
+		if x.Hidden != 0 {
+			continue
+		}
 		s.Projects = append(s.Projects, Project{
 			Title: x.Title, Subtitle: pick(x.Subtitle, x.SubtitleEs, x.SubtitleAr),
 			Description: pick(x.Description, x.DescriptionEs, x.DescriptionAr), Tone: x.Tone,
@@ -383,12 +437,18 @@ func (r *rows) localize(l i18n.Lang) *Snapshot {
 	}
 
 	for _, x := range r.greet {
+		if x.Hidden != 0 {
+			continue
+		}
 		s.Greetings = append(s.Greetings, x.Text)
 	}
 	gj, _ := json.Marshal(s.Greetings)
 	s.GreetingsJSON = string(gj)
 
 	for _, x := range r.hobbies {
+		if x.Hidden != 0 {
+			continue
+		}
 		s.Hobbies = append(s.Hobbies, Hobby{
 			Title: pick(x.Title, x.TitleEs, x.TitleAr), Body: pick(x.Body, x.BodyEs, x.BodyAr), Tone: x.Tone,
 			Link:   optLink(pick(x.LinkLabel, x.LinkLabelEs, x.LinkLabelAr), x.LinkHref),
@@ -399,7 +459,7 @@ func (r *rows) localize(l i18n.Lang) *Snapshot {
 	for _, k := range ShelfKinds {
 		sh := Shelf{Kind: k}
 		for _, x := range r.favs {
-			if x.Kind == k {
+			if x.Kind == k && x.Hidden == 0 {
 				sh.Items = append(sh.Items, Favorite{
 					Title: pick(x.Title, x.TitleEs, x.TitleAr), Creator: x.Creator, Year: x.Year,
 					Note: pick(x.Note, x.NoteEs, x.NoteAr), Cover: x.Cover,
@@ -410,6 +470,9 @@ func (r *rows) localize(l i18n.Lang) *Snapshot {
 	}
 
 	for _, x := range r.langs {
+		if x.Hidden != 0 {
+			continue
+		}
 		pct := int(x.Pct)
 		s.Languages = append(s.Languages, Language{
 			Name: pick(x.Name, x.NameEs, x.NameAr), Level: pick(x.Level, x.LevelEs, x.LevelAr),
@@ -418,18 +481,30 @@ func (r *rows) localize(l i18n.Lang) *Snapshot {
 	}
 
 	for _, x := range r.setup {
+		if x.Hidden != 0 {
+			continue
+		}
 		s.Setup = append(s.Setup, KV{Key: x.Key, Value: x.Value})
 	}
 
 	for _, x := range r.routine {
+		if x.Hidden != 0 {
+			continue
+		}
 		s.Routine = append(s.Routine, Routine{Time: x.Time, What: pick(x.What, x.WhatEs, x.WhatAr)})
 	}
 
 	for _, x := range r.plans {
+		if x.Hidden != 0 {
+			continue
+		}
 		s.Plans = append(s.Plans, Plan{What: pick(x.What, x.WhatEs, x.WhatAr), Status: x.Status})
 	}
 
 	for _, x := range r.counters {
+		if x.Hidden != 0 {
+			continue
+		}
 		s.Counters = append(s.Counters, Counter{Value: x.Value, Label: pick(x.Label, x.LabelEs, x.LabelAr), Raw: x.Raw != 0, Suffix: x.Suffix})
 	}
 

@@ -570,7 +570,7 @@ func TestPersonalDisabled(t *testing.T) {
 		if on {
 			form.Set("personal_disabled", "1")
 		}
-		res, _ := e.do(c, "POST", "/admin/settings", form, nil)
+		res, _ := e.do(c, "POST", "/admin/visibility", form, nil)
 		if loc := res.Header.Get("Location"); !strings.Contains(loc, "ok=") {
 			t.Fatalf("save settings: %d %s", res.StatusCode, loc)
 		}
@@ -605,6 +605,102 @@ func TestPersonalDisabled(t *testing.T) {
 	}
 	if _, sm := e.do(c, "GET", "/sitemap.xml", nil, nil); !strings.Contains(sm, "/personal") {
 		t.Error("sitemap lost /personal after re-enabling")
+	}
+}
+
+// setVisibility posts the admin visibility form with exactly the given
+// settings keys ticked.
+func setVisibility(t *testing.T, e *env, c *http.Client, on ...string) {
+	t.Helper()
+	form := url.Values{}
+	for _, k := range on {
+		form.Set(k, "1")
+	}
+	res, _ := e.do(c, "POST", "/admin/visibility", form, nil)
+	if loc := res.Header.Get("Location"); !strings.Contains(loc, "ok=") {
+		t.Fatalf("save visibility: %d %s", res.StatusCode, loc)
+	}
+}
+
+func TestTilesHidden(t *testing.T) {
+	e := newEnv(t, "")
+	c := e.client()
+	if res, _ := e.do(c, "POST", "/admin/login", url.Values{"password": {testPassword}}, nil); res.Header.Get("Location") != "/admin" {
+		t.Fatal("login failed")
+	}
+	if res, body := e.do(c, "GET", "/admin/visibility", nil, nil); res.StatusCode != 200 || !strings.Contains(body, "hide_guestbook") {
+		t.Fatalf("visibility page: %d", res.StatusCode)
+	}
+
+	setVisibility(t, e, c, "hide_guestbook", "hide_resume", "hide_plans", "hide_counters")
+	for _, p := range []string{"/guestbook", "/es/guestbook", "/resume", "/cv"} {
+		if res, _ := e.do(c, "GET", p, nil, nil); res.StatusCode != 404 {
+			t.Errorf("%s: want 404, got %d", p, res.StatusCode)
+		}
+	}
+	if res, _ := e.do(c, "POST", "/guestbook", url.Values{"name": {"x"}, "message": {"hello there"}}, nil); res.StatusCode != 404 {
+		t.Errorf("sign hidden guestbook: want 404, got %d", res.StatusCode)
+	}
+	for _, p := range []string{"/", "/personal", "/privacy"} {
+		_, body := e.do(c, "GET", p, nil, nil)
+		if strings.Contains(body, `href="/guestbook"`) {
+			t.Errorf("%s still links to /guestbook", p)
+		}
+		if strings.Contains(body, `href="/resume"`) {
+			t.Errorf("%s still links to /resume", p)
+		}
+	}
+	_, personal := e.do(c, "GET", "/personal", nil, nil)
+	if strings.Contains(personal, `class="plans"`) || strings.Contains(personal, "counter__value") {
+		t.Error("/personal still shows plans or numbers")
+	}
+	if _, sm := e.do(c, "GET", "/sitemap.xml", nil, nil); strings.Contains(sm, "/guestbook") {
+		t.Error("sitemap still lists /guestbook")
+	}
+
+	setVisibility(t, e, c)
+	if res, _ := e.do(c, "GET", "/guestbook", nil, nil); res.StatusCode != 200 {
+		t.Errorf("re-shown /guestbook: %d", res.StatusCode)
+	}
+	_, home := e.do(c, "GET", "/", nil, nil)
+	if !strings.Contains(home, `href="/guestbook"`) || !strings.Contains(home, `href="/resume"`) {
+		t.Error("home lost its guestbook/resume links after re-showing")
+	}
+	_, personal = e.do(c, "GET", "/personal", nil, nil)
+	if !strings.Contains(personal, `class="plans"`) {
+		t.Error("/personal lost plans after re-showing")
+	}
+}
+
+func TestRowHidden(t *testing.T) {
+	e := newEnv(t, "")
+	c := e.client()
+	if res, _ := e.do(c, "POST", "/admin/login", url.Values{"password": {testPassword}}, nil); res.Header.Get("Location") != "/admin" {
+		t.Fatal("login failed")
+	}
+	ctx := context.Background()
+	projects, err := e.db.RQ.ListProjects(ctx)
+	if err != nil || len(projects) == 0 {
+		t.Fatalf("seed projects: %v", err)
+	}
+	pr := projects[0]
+	if _, home := e.do(c, "GET", "/", nil, nil); !strings.Contains(home, pr.Title) {
+		t.Fatalf("home misses project %q before hiding", pr.Title)
+	}
+	if _, err := e.db.W.ExecContext(ctx, "UPDATE projects SET hidden = 1 WHERE id = ?", pr.ID); err != nil {
+		t.Fatal(err)
+	}
+	if err := e.srv.store.Reload(ctx); err != nil {
+		t.Fatal(err)
+	}
+	if _, home := e.do(c, "GET", "/", nil, nil); strings.Contains(home, pr.Title) {
+		t.Errorf("home still shows hidden project %q", pr.Title)
+	}
+	if res, body := e.do(c, "GET", "/admin/projects", nil, nil); res.StatusCode != 200 || !strings.Contains(body, pr.Title) {
+		t.Error("admin list should still show the hidden project")
+	}
+	if _, body := e.do(c, "GET", "/admin/projects/"+strconv.FormatInt(pr.ID, 10), nil, nil); !strings.Contains(body, `name="hidden"`) {
+		t.Error("project edit page has no Hidden checkbox")
 	}
 }
 
