@@ -13,6 +13,7 @@
       "image": "__IMAGE__",
       "essential": true,
       "memoryReservation": 40,
+      "memory": 96,
       "stopTimeout": 30,
       "environment": [
         { "name": "ADDR", "value": "127.0.0.1:8080" },

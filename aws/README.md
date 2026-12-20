@@ -2,7 +2,7 @@
 
 The portfolio runs on the shared **pantheon** host (one `t4g.small` ECS host in `eu-central-1`, see the `pantheon` repo), next to Tyche, Takt and Links:
 
-- **Task** `portfolio-task` (`networkMode: host`): `portfolio-container` on `127.0.0.1:8080`. Caddy (pantheon's `edge-task`) serves `https://omareloui.com`, redirects `www.omareloui.com` to it, and proxies to the container.
+- **Task** `portfolio-task` (`networkMode: host`): `portfolio-container` on `127.0.0.1:8080`. Memory: 40 MiB reserved, 96 MiB hard limit; the hard limit also caps the page cache of the memory-mapped geo database (`/data/geo`), which the kernel reclaims under it. Caddy (pantheon's `edge-task`) serves `https://omareloui.com`, redirects `www.omareloui.com` to it, and proxies to the container.
 - **Data**: `/srv/pantheon/portfolio/data` on the pantheon data volume → `/data` (`portfolio.db`). Pantheon's daily snapshot policy covers it.
 - **Env**: `ADDR`, `DB_PATH`, `TRUST_PROXY=1`, `SECURE_COOKIES=1`, `GOMEMLIMIT=24MiB`. **Secrets** (SSM SecureString, read by `ecsTaskExecutionRole` through its `portfolio-ssm-secrets` policy): `/portfolio/ADMIN_PASSWORD_HASH`, `/portfolio/SESSION_KEY`.
 - **Logs**: CloudWatch `/ecs/portfolio` (14 days), `slog` text lines; pantheon's status page shows them under `/logs?app=portfolio`.

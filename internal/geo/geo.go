@@ -1,7 +1,9 @@
 // Package geo resolves IP addresses to a country and city with the free
 // DB-IP "IP to City Lite" database (CC BY 4.0, https://db-ip.com). The
 // database is downloaded into a directory on first start and refreshed
-// monthly; it is memory-mapped, so it stays off the Go heap.
+// monthly; it is memory-mapped, so it stays off the Go heap, and on Linux
+// the mapping is marked random-access so only the pages lookups touch stay
+// resident.
 //
 // Every failure is soft: without a database, lookups return empty strings.
 package geo
@@ -45,7 +47,23 @@ type DB struct {
 	urlFor func(time.Time) string
 
 	mu sync.RWMutex
-	r  *maxminddb.Reader
+	r  *reader
+}
+
+// reader is a maxminddb.Reader over a mapping that openReader may own.
+type reader struct {
+	*maxminddb.Reader
+	unmap func() error
+}
+
+func (r *reader) Close() error {
+	err := r.Reader.Close()
+	if r.unmap != nil {
+		if uerr := r.unmap(); err == nil {
+			err = uerr
+		}
+	}
+	return err
 }
 
 // Open uses dir for the database file, opening it when already present.
@@ -67,7 +85,7 @@ func Open(dir string) *DB {
 func (d *DB) path() string { return filepath.Join(d.dir, fileName) }
 
 func (d *DB) open() error {
-	r, err := maxminddb.Open(d.path())
+	r, err := openReader(d.path())
 	if err != nil {
 		return err
 	}
@@ -204,6 +222,9 @@ func (d *DB) download(ctx context.Context, url string) error {
 	}
 	defer os.Remove(tmp.Name())
 	n, err := io.Copy(tmp, io.LimitReader(zr, maxSize+1))
+	if err == nil {
+		dropCache(tmp)
+	}
 	if cerr := tmp.Close(); err == nil {
 		err = cerr
 	}
@@ -214,7 +235,7 @@ func (d *DB) download(ctx context.Context, url string) error {
 		return fmt.Errorf("database larger than %d bytes", maxSize)
 	}
 	// Make sure it parses before replacing a working copy.
-	r, err := maxminddb.Open(tmp.Name())
+	r, err := openReader(tmp.Name())
 	if err != nil {
 		return fmt.Errorf("downloaded database: %w", err)
 	}
