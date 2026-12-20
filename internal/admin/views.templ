@@ -52,28 +52,61 @@ templ flashMsg(msg, kind string) {
 	}
 }
 
-templ adminFrame(c Chrome, heading, current, msg, kind string) {
+// adminFrame is every signed-in page: a header, the menu grouped by public
+// page, and the page's own title (with an optional action beside it).
+templ adminFrame(c Chrome, heading, current, msg, kind string, action templ.Component) {
 	@shell(c) {
 		<div class="admin">
-			<div class="admin__head">
-				<h1><a href="/admin" style="text-decoration:none">/admin</a> <span class="muted">{ heading }</span></h1>
-				<div class="admin__nav">
+			<header class="admin__head">
+				<a class="admin__brand" href="/admin">/admin</a>
+				<div class="admin__head-links">
 					<a href="/" target="_blank" rel="noopener">View site ↗</a>
 					<form class="inline-form" method="post" action="/admin/logout">
 						<button class="btn btn--sm" type="submit">Log out</button>
 					</form>
 				</div>
+			</header>
+			<div class="admin__body">
+				@adminMenu(current)
+				<main class="admin__main">
+					if heading != "" || action != nil {
+						<div class="admin__title">
+							<h1>{ heading }</h1>
+							if action != nil {
+								@action
+							}
+						</div>
+					}
+					@flashMsg(msg, kind)
+					{ children... }
+				</main>
 			</div>
-			<nav class="admin__nav" aria-label="Admin sections">
-				<a href="/admin/settings" aria-current={ cur(current, "settings") }>Settings</a>
-				for _, r := range Resources {
-					<a href={ templ.SafeURL("/admin/" + r.Slug) } aria-current={ cur(current, r.Slug) }>{ r.Title }</a>
-				}
-			</nav>
-			@flashMsg(msg, kind)
-			{ children... }
 		</div>
 	}
+}
+
+// adminMenu is open by default so it works without JS; the admin script
+// folds it on narrow screens. On wide screens it is a fixed sidebar.
+templ adminMenu(current string) {
+	<details class="admin-menu" open data-admin-menu>
+		<summary class="btn btn--sm">Menu</summary>
+		<nav class="admin-menu__nav" aria-label="Admin sections">
+			<a class="admin-menu__home" href="/admin" aria-current={ cur(current, "") }>Overview</a>
+			for _, g := range Nav {
+				<div class="admin-menu__group">
+					<p class="admin-menu__title">{ g.Name }</p>
+					<ul>
+						for _, l := range g.Links {
+							<li><a href={ templ.SafeURL(l.URL) } aria-current={ cur(current, l.Slug) }>{ l.Title }</a></li>
+						}
+						if g.TextURL != "" {
+							<li><a class="admin-menu__text" href={ templ.SafeURL(g.TextURL) }>Page text</a></li>
+						}
+					</ul>
+				</div>
+			}
+		</nav>
+	</details>
 }
 
 func cur(current, slug string) string {
@@ -99,81 +132,91 @@ templ LoginPage(c Chrome, msg, kind string) {
 	}
 }
 
-templ Dashboard(c Chrome, counts map[string]int64, hasUploads bool, msg, kind string) {
-	@adminFrame(c, "", "", msg, kind) {
-		<div class="admin-scroll">
-			<table class="admin-table">
-				<thead><tr><th>Section</th><th>Rows</th><th></th></tr></thead>
-				<tbody>
-					<tr>
-						<td>Settings</td>
-						<td>—</td>
-						<td><a class="btn btn--sm" href="/admin/settings">Edit</a></td>
-					</tr>
-					for _, r := range Resources {
-						<tr>
-							<td>{ r.Title }</td>
-							<td>{ strconv.FormatInt(counts[r.Slug], 10) }</td>
-							<td><a class="btn btn--sm" href={ templ.SafeURL("/admin/" + r.Slug) }>Open</a></td>
-						</tr>
-					}
-				</tbody>
-			</table>
+// Dashboard is an overview: one card per public page with what can be
+// edited on it.
+templ Dashboard(c Chrome, counts map[string]int64, msg, kind string) {
+	@adminFrame(c, "Overview", "", msg, kind, nil) {
+		<div class="admin-cards">
+			for _, g := range Nav {
+				<section class="admin-card">
+					<h2 class="admin-card__title">{ g.Name }</h2>
+					<ul class="admin-card__links">
+						for _, l := range g.Links {
+							<li>
+								<a href={ templ.SafeURL(l.URL) }>{ l.Title }</a>
+								if n, ok := counts[l.Slug]; ok {
+									<span class="admin-card__count">{ strconv.FormatInt(n, 10) }</span>
+								}
+							</li>
+						}
+						if g.TextURL != "" {
+							<li><a class="admin-menu__text" href={ templ.SafeURL(g.TextURL) }>Page text</a></li>
+						}
+					</ul>
+				</section>
+			}
 		</div>
-		<div class="admin-form">
-			<div class="field">
-				<label>Database</label>
-				<span class="field__hint">A full copy of the SQLite database: content, settings, guestbook and hearts.</span>
-			</div>
-			<div class="admin-form__foot">
-				<a class="btn" href="/admin/backup/download" download>Download .db</a>
-			</div>
-		</div>
-		<form class="admin-form" method="post" action="/admin/backup/import" enctype="multipart/form-data">
-			<div class="field">
-				<label for="f-import">Import database</label>
-				@uploadControl("f-import", "file", ".db,.sqlite,.sqlite3,application/vnd.sqlite3", "Choose .db file", false, true)
-				<span class="field__hint">Replaces everything with the uploaded file. The current database is saved next to it first.</span>
-			</div>
-			<div class="field field--check">
-				<input id="f-import-confirm" name="confirm" type="checkbox" value="yes" required/>
-				<label for="f-import-confirm">Replace all current data</label>
-			</div>
-			<div class="admin-form__foot">
-				<button class="btn btn--primary" type="submit">Import</button>
-			</div>
-		</form>
-		if hasUploads {
+	}
+}
+
+// Backup downloads and restores the database and the uploaded images.
+templ Backup(c Chrome, hasUploads bool, msg, kind string) {
+	@adminFrame(c, "Backup", "backup", msg, kind, nil) {
+		<section class="admin-section">
+			<h2 class="admin-section__title">Database</h2>
 			<div class="admin-form">
 				<div class="field">
-					<label>Uploaded images</label>
-					<span class="field__hint">Every image uploaded from the admin, as a .zip. The database only stores their paths, so back up both.</span>
+					<label>Download</label>
+					<span class="field__hint">A full copy of the SQLite database: content, settings, guestbook and hearts.</span>
 				</div>
 				<div class="admin-form__foot">
-					<a class="btn" href="/admin/backup/uploads" download>Download .zip</a>
+					<a class="btn" href="/admin/backup/download" download>Download .db</a>
 				</div>
 			</div>
-			<form class="admin-form" method="post" action="/admin/backup/uploads" enctype="multipart/form-data">
+			<form class="admin-form" method="post" action="/admin/backup/import" enctype="multipart/form-data">
 				<div class="field">
-					<label for="f-import-uploads">Import images</label>
-					@uploadControl("f-import-uploads", "file", ".zip,application/zip", "Choose .zip file", false, true)
-					<span class="field__hint">Adds the images from an uploads backup. Existing images are kept; nothing is overwritten or deleted.</span>
+					<label for="f-import">Import</label>
+					@uploadControl("f-import", "file", ".db,.sqlite,.sqlite3,application/vnd.sqlite3", "Choose .db file", false, true)
+					<span class="field__hint">Replaces everything with the uploaded file. The current database is saved next to it first.</span>
+				</div>
+				<div class="field field--check">
+					<input id="f-import-confirm" name="confirm" type="checkbox" value="yes" required/>
+					<label for="f-import-confirm">Replace all current data</label>
 				</div>
 				<div class="admin-form__foot">
 					<button class="btn btn--primary" type="submit">Import</button>
 				</div>
 			</form>
+		</section>
+		if hasUploads {
+			<section class="admin-section">
+				<h2 class="admin-section__title">Uploaded images</h2>
+				<div class="admin-form">
+					<div class="field">
+						<label>Download</label>
+						<span class="field__hint">Every image uploaded from the admin, as a .zip. The database only stores their paths, so back up both.</span>
+					</div>
+					<div class="admin-form__foot">
+						<a class="btn" href="/admin/backup/uploads" download>Download .zip</a>
+					</div>
+				</div>
+				<form class="admin-form" method="post" action="/admin/backup/uploads" enctype="multipart/form-data">
+					<div class="field">
+						<label for="f-import-uploads">Import</label>
+						@uploadControl("f-import-uploads", "file", ".zip,application/zip", "Choose .zip file", false, true)
+						<span class="field__hint">Adds the images from an uploads backup. Existing images are kept; nothing is overwritten or deleted.</span>
+					</div>
+					<div class="admin-form__foot">
+						<button class="btn btn--primary" type="submit">Import</button>
+					</div>
+				</form>
+			</section>
 		}
 	}
 }
 
 templ List(c Chrome, res *Resource, rows []Row, msg, kind string) {
-	@adminFrame(c, res.Title, res.Slug, msg, kind) {
-		if !res.NoCreate {
-			<div>
-				<a class="btn btn--primary" href={ templ.SafeURL("/admin/" + res.Slug + "/new") }>+ New</a>
-			</div>
-		}
+	@adminFrame(c, res.Title, res.Slug, msg, kind, newButton(res)) {
 		if res.Group != nil {
 			@groupedList(res, res.Group(rows))
 		} else {
@@ -185,6 +228,20 @@ templ List(c Chrome, res *Resource, rows []Row, msg, kind string) {
 	}
 }
 
+// newButton is the list's "+ New", or nil when rows can't be created.
+func newButton(res *Resource) templ.Component {
+	if res.NoCreate {
+		return nil
+	}
+	return newLink(res)
+}
+
+templ newLink(res *Resource) {
+	<a class="btn btn--sm btn--primary" href={ templ.SafeURL("/admin/" + res.Slug + "/new") }>+ New</a>
+}
+
+// listTable lists rows; the row's name links to its edit page, where it can
+// also be deleted.
 templ listTable(res *Resource, rows []Row) {
 	<div class="admin-scroll">
 		<table class="admin-table">
@@ -196,7 +253,6 @@ templ listTable(res *Resource, rows []Row) {
 					if res.hasI18n() {
 						<th>Translations</th>
 					}
-					<th></th>
 				</tr>
 			</thead>
 			<tbody>
@@ -204,7 +260,11 @@ templ listTable(res *Resource, rows []Row) {
 					<tr>
 						for _, col := range res.List {
 							<td>
-								{ preview(row.Vals[col]) }
+								if col == res.linkCol() {
+									<a class="admin-table__link" href={ templ.SafeURL("/admin/" + res.Slug + "/" + row.ID) }>{ linkText(row.Vals[col]) }</a>
+								} else {
+									{ preview(row.Vals[col]) }
+								}
 								if col == res.pk() && res.Note != nil && res.Note(row.ID) != "" {
 									<small class="admin-table__note">{ res.Note(row.ID) }</small>
 								}
@@ -215,17 +275,20 @@ templ listTable(res *Resource, rows []Row) {
 								@translationStatus(res.missing(row))
 							</td>
 						}
-						<td class="admin-table__actions">
-							<a class="btn btn--sm" href={ templ.SafeURL("/admin/" + res.Slug + "/" + row.ID) }>Edit</a>
-							if !res.NoDelete {
-								@deleteButton(res, row.ID)
-							}
-						</td>
 					</tr>
 				}
 			</tbody>
 		</table>
 	</div>
+}
+
+// linkText is a row's edit link text; empty values still need something to
+// click.
+func linkText(s string) string {
+	if s = preview(s); s == "" {
+		return "(empty)"
+	}
+	return s
 }
 
 // groupedList is a list split into pages and sections, with a table of
@@ -319,7 +382,7 @@ func preview(s string) string {
 }
 
 templ Edit(c Chrome, res *Resource, row Row, msg, kind string) {
-	@adminFrame(c, res.Title, res.Slug, msg, kind) {
+	@adminFrame(c, editHeading(res, row), res.Slug, msg, kind, nil) {
 		<form class="admin-form" method="post" enctype={ enctype(res.Fields) }>
 			if res.Describe != nil && row.ID != "" {
 				<div class="field">
@@ -348,22 +411,37 @@ templ Edit(c Chrome, res *Resource, row Row, msg, kind string) {
 	}
 }
 
+func editHeading(res *Resource, row Row) string {
+	if row.ID == "" {
+		return res.Title + " › New"
+	}
+	return res.Title + " › Edit"
+}
+
+// Settings is one form split into fieldsets. The resume refetch button sits
+// in the Home fieldset but submits its own (empty) form.
 templ Settings(c Chrome, vals map[string]string, resume, msg, kind string) {
-	@adminFrame(c, "Settings", "settings", msg, kind) {
+	@adminFrame(c, "Settings", "settings", msg, kind, nil) {
 		if resume != "" {
-			<form class="admin-form" method="post" action="/admin/settings/resume">
-				<div class="field">
-					<label>Resume cache</label>
-					<span class="field__hint">{ resume } Refetches hourly on its own.</span>
-				</div>
-				<div class="admin-form__foot">
-					<button class="btn" type="submit">Refetch resume now</button>
-				</div>
-			</form>
+			<form id="resume-refetch" method="post" action="/admin/settings/resume" hidden></form>
 		}
 		<form class="admin-form" method="post" enctype={ enctype(SettingKeys) }>
-			for _, f := range SettingKeys {
-				@field(f, vals)
+			for _, g := range settingGroups() {
+				<fieldset class="admin-fieldset">
+					<legend>{ g.Name }</legend>
+					for _, f := range g.Fields {
+						@field(f, vals)
+					}
+					if g.Name == "Home" && resume != "" {
+						<div class="field">
+							<label>Resume cache</label>
+							<span class="field__hint">{ resume } Refetches hourly on its own.</span>
+							<div>
+								<button class="btn btn--sm" type="submit" form="resume-refetch">Refetch resume now</button>
+							</div>
+						</div>
+					}
+				</fieldset>
 			}
 			<div class="admin-form__foot">
 				<button class="btn btn--primary" type="submit">Save</button>

@@ -48,7 +48,7 @@ func (a *Admin) downloadDB(w http.ResponseWriter, r *http.Request) {
 
 // importDB replaces the database with an uploaded one.
 func (a *Admin) importDB(w http.ResponseWriter, r *http.Request) {
-	fail := func(msg string) { redirectFlash(w, r, "/admin", "err", msg) }
+	fail := func(msg string) { redirectFlash(w, r, "/admin/backup", "err", msg) }
 
 	allowSlowUpload(w)
 	r.Body = http.MaxBytesReader(w, r.Body, maxImport)
@@ -111,7 +111,7 @@ func (a *Admin) importDB(w http.ResponseWriter, r *http.Request) {
 	if saved != "" {
 		msg += " The previous database was saved as " + saved + "."
 	}
-	redirectFlash(w, r, "/admin", "ok", msg)
+	redirectFlash(w, r, "/admin/backup", "ok", msg)
 }
 
 // maxUploadsImport caps an uploaded images archive.
@@ -120,7 +120,7 @@ const maxUploadsImport = 1 << 30
 // downloadUploads streams every uploaded image as a zip archive.
 func (a *Admin) downloadUploads(w http.ResponseWriter, r *http.Request) {
 	if a.cfg.Uploads == nil {
-		redirectFlash(w, r, "/admin", "err", "Uploads are not configured on this server.")
+		redirectFlash(w, r, "/admin/backup", "err", "Uploads are not configured on this server.")
 		return
 	}
 	allowSlowUpload(w)
@@ -138,7 +138,7 @@ func (a *Admin) downloadUploads(w http.ResponseWriter, r *http.Request) {
 
 // importUploads adds the images in an uploaded archive to the store.
 func (a *Admin) importUploads(w http.ResponseWriter, r *http.Request) {
-	fail := func(msg string) { redirectFlash(w, r, "/admin", "err", msg) }
+	fail := func(msg string) { redirectFlash(w, r, "/admin/backup", "err", msg) }
 	if a.cfg.Uploads == nil {
 		fail("Uploads are not configured on this server.")
 		return
@@ -183,5 +183,5 @@ func (a *Admin) importUploads(w http.ResponseWriter, r *http.Request) {
 	if st.Skipped > 0 {
 		msg += fmt.Sprintf(" %d entries skipped (not valid uploads).", st.Skipped)
 	}
-	redirectFlash(w, r, "/admin", "ok", msg)
+	redirectFlash(w, r, "/admin/backup", "ok", msg)
 }

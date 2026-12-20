@@ -107,3 +107,16 @@ for (const type of ["dragover", "drop"] as const) {
     }
   });
 }
+
+// The menu is open in the HTML so it works without JS. Fold it on narrow
+// screens, where it sits above the page, and keep it open on wide ones,
+// where it is a sidebar with no summary to reopen it.
+const menu = document.querySelector<HTMLDetailsElement>("[data-admin-menu]");
+if (menu) {
+  const wide = matchMedia("(min-width: 760px)");
+  const sync = () => {
+    menu.open = wide.matches;
+  };
+  sync();
+  wide.addEventListener("change", sync);
+}

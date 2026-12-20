@@ -802,7 +802,7 @@ func TestAdminImageUploads(t *testing.T) {
 	}
 	e.do(c, "POST", "/admin/login", url.Values{"password": {testPassword}}, nil)
 
-	for _, p := range []string{"/admin/projects/1", "/admin/shelf/new", "/admin/settings", "/admin"} {
+	for _, p := range []string{"/admin/projects/1", "/admin/shelf/new", "/admin/settings", "/admin/backup"} {
 		_, page := e.do(c, "GET", p, nil, nil)
 		if !strings.Contains(page, `class="upload"`) || !strings.Contains(page, "/_assets/admin.") {
 			t.Errorf("%s should have the upload control and the admin script", p)

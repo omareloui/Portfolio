@@ -15,30 +15,234 @@
   align-items: center;
   justify-content: space-between;
   gap: 1rem;
-
-  h1 {
-    font-size: clamp(1.6rem, 4vw, 2.2rem);
-  }
+  padding-bottom: 1rem;
+  border-bottom: 1px dashed var(--line-strong);
 }
 
-.admin__nav {
+.admin__brand {
+  font-family: var(--font-pixel);
+  font-size: 1.2rem;
+  color: var(--text);
+  text-decoration: none;
+}
+
+.admin__head-links {
   display: flex;
-  flex-wrap: wrap;
-  gap: 0.5rem;
+  align-items: center;
+  gap: 1rem;
   font-family: var(--font-pixel);
   font-size: 0.8rem;
 
   a {
     color: var(--text-muted);
     text-decoration: none;
-    padding: 0.3rem 0.6rem;
+
+    &:hover {
+      color: var(--accent);
+    }
+  }
+}
+
+/* Menu beside the page on wide screens, folded above it on phones */
+.admin__body {
+  display: grid;
+  gap: 1.5rem;
+  align-items: start;
+
+  @media (min-width: 760px) {
+    grid-template-columns: 12rem minmax(0, 1fr);
+    gap: 2.5rem;
+  }
+}
+
+.admin__main {
+  display: grid;
+  gap: 1.5rem;
+  min-width: 0;
+}
+
+.admin__title {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 0.75rem 1rem;
+
+  h1 {
+    font-size: clamp(1.5rem, 4vw, 2rem);
+  }
+}
+
+.admin-menu {
+  > summary {
+    list-style: none;
+    cursor: pointer;
+
+    &::-webkit-details-marker {
+      display: none;
+    }
+  }
+
+  @media (min-width: 760px) {
+    position: sticky;
+    top: 1rem;
+    max-height: calc(100dvh - 2rem);
+    overflow-y: auto;
+
+    > summary {
+      display: none;
+    }
+  }
+}
+
+.admin-menu__nav {
+  display: grid;
+  gap: 1.1rem;
+  font-size: 0.9rem;
+
+  details[open] > summary + & {
+    margin-top: 1rem;
+
+    @media (min-width: 760px) {
+      margin-top: 0;
+    }
+  }
+
+  @media (max-width: 759.98px) {
+    grid-template-columns: repeat(auto-fill, minmax(9rem, 1fr));
+    padding: 1rem;
     border: 1px dashed var(--line-strong);
 
-    &:hover,
+    .admin-menu__home {
+      grid-column: 1 / -1;
+    }
+  }
+
+  ul {
+    list-style: none;
+    margin: 0.35rem 0 0;
+    padding: 0;
+    display: grid;
+    gap: 0.1rem;
+  }
+
+  a {
+    display: block;
+    padding: 0.15rem 0.5rem;
+    border-inline-start: 2px solid transparent;
+    color: var(--text-muted);
+    text-decoration: none;
+
+    &:hover {
+      color: var(--text);
+    }
+
     &[aria-current="page"] {
       color: var(--text);
       border-color: var(--accent);
     }
+  }
+}
+
+.admin-menu__title {
+  margin: 0;
+  font-family: var(--font-pixel);
+  font-size: 0.72rem;
+  letter-spacing: 0.06em;
+  text-transform: uppercase;
+  color: var(--text-faint);
+}
+
+.admin-menu__text {
+  .admin & {
+    font-size: 0.8rem;
+    color: var(--text-faint);
+  }
+}
+
+/* Overview: one card per public page */
+.admin-cards {
+  display: grid;
+  grid-template-columns: repeat(auto-fill, minmax(14rem, 1fr));
+  gap: 1rem;
+}
+
+.admin-card {
+  display: grid;
+  align-content: start;
+  gap: 0.6rem;
+  padding: 1rem;
+  border: 1px dashed var(--line-strong);
+}
+
+.admin-card__title {
+  font-family: var(--font-pixel);
+  font-size: 0.85rem;
+  font-weight: 400;
+  letter-spacing: 0.06em;
+  text-transform: uppercase;
+}
+
+.admin-card__links {
+  list-style: none;
+  margin: 0;
+  padding: 0;
+  display: grid;
+  gap: 0.3rem;
+
+  li {
+    display: flex;
+    align-items: baseline;
+    justify-content: space-between;
+    gap: 1rem;
+  }
+
+  a {
+    color: var(--text-muted);
+    text-decoration: none;
+
+    &:hover {
+      color: var(--accent);
+    }
+  }
+}
+
+.admin-card__count {
+  font-family: var(--font-pixel);
+  font-size: 0.75rem;
+  color: var(--text-faint);
+}
+
+/* Titled blocks of forms (backup) and settings fieldsets */
+.admin-section {
+  display: grid;
+  gap: 1.25rem;
+}
+
+.admin-section__title,
+.admin-fieldset > legend {
+  font-family: var(--font-pixel);
+  font-size: 0.85rem;
+  font-weight: 400;
+  letter-spacing: 0.06em;
+  text-transform: uppercase;
+  color: var(--text);
+}
+
+.admin-section__title {
+  padding-bottom: 0.4rem;
+  border-bottom: 2px solid var(--accent);
+}
+
+.admin-fieldset {
+  display: grid;
+  gap: 1rem;
+  min-width: 0;
+  margin: 0;
+  padding: 1rem;
+  border: 1px dashed var(--line-strong);
+
+  > legend {
+    padding-inline: 0.4rem;
   }
 }
 
@@ -80,10 +284,15 @@
     color: var(--text-muted);
   }
 
-  .admin-table__actions {
-    white-space: nowrap;
-    display: flex;
-    gap: 0.4rem;
+  .admin-table__link {
+    color: var(--text);
+    text-decoration: none;
+    border-bottom: 1px dashed var(--line-strong);
+
+    &:hover {
+      color: var(--accent);
+      border-color: var(--accent);
+    }
   }
 }
 

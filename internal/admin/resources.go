@@ -36,6 +36,8 @@ type Field struct {
 	// Upload is the sub-directory files uploaded to an Images / Image field
 	// are stored in (trusted: never comes from the request).
 	Upload string
+	// Group is the fieldset a setting is shown in (settings only).
+	Group string
 }
 
 // uploadName is the form name of the file input for an Images / Image field.
@@ -56,6 +58,7 @@ func (f Field) cols() []string {
 type Resource struct {
 	Slug     string
 	Title    string
+	Page     string // public page it belongs to, for the admin menu (see Pages)
 	Table    string
 	PK       string // primary key column (default "id", an integer)
 	Fields   []Field
@@ -96,6 +99,17 @@ func (r *Resource) listURL(id string) string {
 		}
 	}
 	return u
+}
+
+// linkCol is the list column that links to a row's edit page: the first
+// one that names the row rather than ordering it.
+func (r *Resource) linkCol() string {
+	for _, c := range r.List {
+		if c != "pos" && c != "kind" {
+			return c
+		}
+	}
+	return r.List[0]
 }
 
 func (r *Resource) pk() string {
@@ -143,7 +157,7 @@ func (r *Resource) field(col string) *Field {
 // identifiers ever interpolated into SQL.
 var Resources = []*Resource{
 	{
-		Slug: "ui", Title: "Site text", Table: "ui_text", PK: "key", NoCreate: true, NoDelete: true, OrderBy: "key",
+		Slug: "ui", Page: "Site", Title: "Site text", Table: "ui_text", PK: "key", NoCreate: true, NoDelete: true, OrderBy: "key",
 		List:     []string{"key", "value"},
 		Fields:   []Field{{Col: "value", Label: "Text", Kind: Textarea, I18n: true}},
 		Describe: describeUIText,
@@ -152,7 +166,7 @@ var Resources = []*Resource{
 		Note:     func(key string) string { return i18n.Defaults[key].Note },
 	},
 	{
-		Slug: "guestbook", Title: "Guestbook", Table: "guestbook", NoCreate: true, OrderBy: "id DESC",
+		Slug: "guestbook", Page: "Guestbook", Title: "Notes", Table: "guestbook", NoCreate: true, OrderBy: "id DESC",
 		List: []string{"name", "message", "hearts", "hidden", "created_at"},
 		Fields: []Field{
 			{Col: "name", Label: "Name", Kind: Text},
@@ -164,7 +178,7 @@ var Resources = []*Resource{
 		},
 	},
 	{
-		Slug: "now", Title: "Now", Table: "now_lines", Ordered: true,
+		Slug: "now", Page: "Home", Title: "Now", Table: "now_lines", Ordered: true,
 		List: []string{"pos", "text", "link_label"},
 		Fields: []Field{
 			{Col: "text", Label: "Text", Kind: Text, I18n: true},
@@ -173,7 +187,7 @@ var Resources = []*Resource{
 		},
 	},
 	{
-		Slug: "work", Title: "Work", Table: "work", Ordered: true,
+		Slug: "work", Page: "Home", Title: "Work", Table: "work", Ordered: true,
 		List: []string{"pos", "company", "title", "from_date", "to_date"},
 		Fields: []Field{
 			{Col: "company", Label: "Company", Kind: Text},
@@ -186,7 +200,7 @@ var Resources = []*Resource{
 		},
 	},
 	{
-		Slug: "projects", Title: "Projects", Table: "projects", Ordered: true,
+		Slug: "projects", Page: "Home", Title: "Projects", Table: "projects", Ordered: true,
 		List: []string{"pos", "title", "subtitle"},
 		Fields: []Field{
 			{Col: "title", Label: "Title", Kind: Text},
@@ -200,7 +214,7 @@ var Resources = []*Resource{
 		},
 	},
 	{
-		Slug: "tech", Title: "Tech groups", Table: "tech_groups", Ordered: true,
+		Slug: "tech", Page: "Home", Title: "Tech groups", Table: "tech_groups", Ordered: true,
 		List: []string{"pos", "title", "visible"},
 		Fields: []Field{
 			{Col: "slug", Label: "Slug", Kind: Text},
@@ -211,7 +225,7 @@ var Resources = []*Resource{
 		},
 	},
 	{
-		Slug: "socials", Title: "Socials", Table: "socials", Ordered: true,
+		Slug: "socials", Page: "Home", Title: "Socials", Table: "socials", Ordered: true,
 		List: []string{"pos", "label", "slug"},
 		Fields: []Field{
 			{Col: "label", Label: "Label", Kind: Text},
@@ -219,7 +233,7 @@ var Resources = []*Resource{
 		},
 	},
 	{
-		Slug: "hobbies", Title: "Hobbies", Table: "hobbies", Ordered: true,
+		Slug: "hobbies", Page: "Personal", Title: "Hobbies", Table: "hobbies", Ordered: true,
 		List: []string{"pos", "title"},
 		Fields: []Field{
 			{Col: "title", Label: "Title", Kind: Text, I18n: true},
@@ -231,7 +245,7 @@ var Resources = []*Resource{
 		},
 	},
 	{
-		Slug: "shelf", Title: "Shelf", Table: "favorites", Ordered: true, OrderBy: "kind, pos, id",
+		Slug: "shelf", Page: "Personal", Title: "Shelf", Table: "favorites", Ordered: true, OrderBy: "kind, pos, id",
 		List: []string{"kind", "pos", "title", "creator"},
 		Fields: []Field{
 			{Col: "kind", Label: "Kind", Kind: Select, Options: []string{"movie", "game", "book"}},
@@ -243,12 +257,12 @@ var Resources = []*Resource{
 		},
 	},
 	{
-		Slug: "greetings", Title: "Greetings", Table: "greetings", Ordered: true,
+		Slug: "greetings", Page: "Personal", Title: "Greetings", Table: "greetings", Ordered: true,
 		List:   []string{"pos", "text"},
 		Fields: []Field{{Col: "text", Label: "Greeting", Kind: Text}},
 	},
 	{
-		Slug: "languages", Title: "Languages", Table: "languages", Ordered: true,
+		Slug: "languages", Page: "Personal", Title: "Languages", Table: "languages", Ordered: true,
 		List: []string{"pos", "name", "level", "pct"},
 		Fields: []Field{
 			{Col: "name", Label: "Name", Kind: Text, I18n: true},
@@ -257,7 +271,7 @@ var Resources = []*Resource{
 		},
 	},
 	{
-		Slug: "setup", Title: "Setup", Table: "setup", Ordered: true,
+		Slug: "setup", Page: "Personal", Title: "Setup", Table: "setup", Ordered: true,
 		List: []string{"pos", "key", "value"},
 		Fields: []Field{
 			{Col: "key", Label: "Key", Kind: Text},
@@ -265,7 +279,7 @@ var Resources = []*Resource{
 		},
 	},
 	{
-		Slug: "routine", Title: "Routine", Table: "routine", Ordered: true,
+		Slug: "routine", Page: "Personal", Title: "Routine", Table: "routine", Ordered: true,
 		List: []string{"pos", "time", "what"},
 		Fields: []Field{
 			{Col: "time", Label: "Time", Kind: Text, Hint: "e.g. 07:30"},
@@ -273,7 +287,7 @@ var Resources = []*Resource{
 		},
 	},
 	{
-		Slug: "plans", Title: "Plans", Table: "plans", Ordered: true,
+		Slug: "plans", Page: "Personal", Title: "Plans", Table: "plans", Ordered: true,
 		List: []string{"pos", "what", "status"},
 		Fields: []Field{
 			{Col: "what", Label: "What", Kind: Text, I18n: true},
@@ -281,7 +295,7 @@ var Resources = []*Resource{
 		},
 	},
 	{
-		Slug: "counters", Title: "Counters", Table: "counters", Ordered: true,
+		Slug: "counters", Page: "Personal", Title: "Counters", Table: "counters", Ordered: true,
 		List: []string{"pos", "value", "label"},
 		Fields: []Field{
 			{Col: "value", Label: "Value", Kind: Int},
@@ -302,19 +316,82 @@ var bySlug = func() map[string]*Resource {
 
 // Settings shown on the settings form, in order.
 var SettingKeys = []Field{
-	{Col: "now_updated", Label: "“Now” updated", Kind: Month, Hint: "YYYY-MM, e.g. 2026-12"},
-	{Col: "city", Label: "City", Kind: Text, I18n: true},
-	{Col: "country", Label: "Country", Kind: Text, I18n: true},
-	{Col: "time_zone", Label: "Time zone", Kind: Text, Hint: "IANA name, e.g. Africa/Cairo"},
-	{Col: "job_title", Label: "Job title (SEO)", Kind: Text, I18n: true},
-	{Col: "contact_email", Label: "Contact email", Kind: Text, Opt: true},
-	{Col: "phone", Label: "Phone", Kind: Text, Opt: true},
-	{Col: "resume_url", Label: "Resume PDF URL", Kind: URL, Opt: true, Hint: "Fetched hourly and served at /resume."},
-	{Col: "tinker_images", Label: "Tinkering photos", Kind: Images, Upload: "tinker", Opt: true, Hint: "Personal page's tinkering card. Upload photos or paste paths, one per line; the first shows, clicking opens them all. Empty shows a placeholder."},
-	{Col: "personal_disabled", Label: "Hide personal page", Kind: Bool, Hint: "/personal returns 404 and every link to it disappears."},
-	{Col: "lang_es_disabled", Label: "Disable Spanish", Kind: Bool, Hint: "/es pages redirect to English and the language drops out of the switcher, hreflang and sitemap. Translations are kept."},
-	{Col: "lang_ar_disabled", Label: "Disable Arabic", Kind: Bool, Hint: "/ar pages redirect to English and the language drops out of the switcher, hreflang and sitemap. Translations are kept."},
+	{Group: "Profile", Col: "city", Label: "City", Kind: Text, I18n: true},
+	{Group: "Profile", Col: "country", Label: "Country", Kind: Text, I18n: true},
+	{Group: "Profile", Col: "time_zone", Label: "Time zone", Kind: Text, Hint: "IANA name, e.g. Africa/Cairo"},
+	{Group: "Profile", Col: "job_title", Label: "Job title (SEO)", Kind: Text, I18n: true},
+	{Group: "Profile", Col: "contact_email", Label: "Contact email", Kind: Text, Opt: true},
+	{Group: "Profile", Col: "phone", Label: "Phone", Kind: Text, Opt: true},
+	{Group: "Home", Col: "now_updated", Label: "“Now” updated", Kind: Month, Hint: "YYYY-MM, e.g. 2026-12"},
+	{Group: "Home", Col: "resume_url", Label: "Resume PDF URL", Kind: URL, Opt: true, Hint: "Fetched hourly and served at /resume."},
+	{Group: "Personal", Col: "tinker_images", Label: "Tinkering photos", Kind: Images, Upload: "tinker", Opt: true, Hint: "Personal page's tinkering card. Upload photos or paste paths, one per line; the first shows, clicking opens them all. Empty shows a placeholder."},
+	{Group: "Personal", Col: "personal_disabled", Label: "Hide personal page", Kind: Bool, Hint: "/personal returns 404 and every link to it disappears."},
+	{Group: "Languages", Col: "lang_es_disabled", Label: "Disable Spanish", Kind: Bool, Hint: "/es pages redirect to English and the language drops out of the switcher, hreflang and sitemap. Translations are kept."},
+	{Group: "Languages", Col: "lang_ar_disabled", Label: "Disable Arabic", Kind: Bool, Hint: "/ar pages redirect to English and the language drops out of the switcher, hreflang and sitemap. Translations are kept."},
 }
+
+// FieldGroup is one fieldset of the settings form.
+type FieldGroup struct {
+	Name   string
+	Fields []Field
+}
+
+// settingGroups splits SettingKeys by Group, in order of first appearance.
+func settingGroups() []FieldGroup {
+	var out []FieldGroup
+	for _, f := range SettingKeys {
+		if n := len(out); n > 0 && out[n-1].Name == f.Group {
+			out[n-1].Fields = append(out[n-1].Fields, f)
+			continue
+		}
+		out = append(out, FieldGroup{Name: f.Group, Fields: []Field{f}})
+	}
+	return out
+}
+
+// Pages is the admin menu's order: one group per public page, then the
+// site-wide tools.
+var Pages = []string{"Home", "Personal", "Guestbook", "Site"}
+
+// NavGroup is one heading of the admin menu. TextURL links to the page's
+// copy in the site-text list ("" when it has none).
+type NavGroup struct {
+	Name    string
+	Links   []NavLink
+	TextURL string
+}
+
+type NavLink struct {
+	Title, URL, Slug string
+}
+
+// Nav is the admin menu, built once from Pages and Resources.
+var Nav = func() []NavGroup {
+	text := map[string]bool{}
+	for _, p := range i18n.Layout {
+		text[p.Name] = true
+	}
+	var out []NavGroup
+	for _, page := range Pages {
+		g := NavGroup{Name: page}
+		if page != "Site" && text[page] {
+			g.TextURL = "/admin/ui#" + anchor(page)
+		}
+		if page == "Site" {
+			g.Links = append(g.Links, NavLink{Title: "Settings", URL: "/admin/settings", Slug: "settings"})
+		}
+		for _, r := range Resources {
+			if r.Page == page {
+				g.Links = append(g.Links, NavLink{Title: r.Title, URL: "/admin/" + r.Slug, Slug: r.Slug})
+			}
+		}
+		if page == "Site" {
+			g.Links = append(g.Links, NavLink{Title: "Backup", URL: "/admin/backup", Slug: "backup"})
+		}
+		out = append(out, g)
+	}
+	return out
+}()
 
 // describeUIText explains a site-copy key on its edit page.
 func describeUIText(key string) string {
