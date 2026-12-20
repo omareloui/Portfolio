@@ -97,3 +97,16 @@ SELECT * FROM ui_text;
 
 -- name: EnsureUIText :exec
 INSERT OR IGNORE INTO ui_text (key, value, value_es, value_ar) VALUES (?, ?, ?, ?);
+
+-- name: InsertHit :exec
+INSERT INTO hits (ts, kind, path, lang, target, referrer, visitor, new, country, city, device, browser, os)
+VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?);
+
+-- name: PurgeHits :execrows
+DELETE FROM hits WHERE ts < ?;
+
+-- name: LastRolledDay :one
+SELECT CAST(coalesce(max(day), '') AS TEXT) FROM hits_daily;
+
+-- name: FirstHitTS :one
+SELECT CAST(coalesce(min(ts), 0) AS INTEGER) FROM hits;

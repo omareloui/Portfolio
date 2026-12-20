@@ -1,10 +1,12 @@
 // Single client bundle for every page. Bundled + minified by tools/assets (esbuild).
+import { initAnalytics } from "./analytics";
 import { initEffects } from "./effects";
 import { initGuestbook } from "./guestbook";
 import { initDots } from "./motion/dots";
 import { initMarquee } from "./motion/marquee";
 import { initClock, initGallery, initGreetings, initHeader, initHome, initScrollTop, initTabs } from "./ui";
 
+initAnalytics();
 initHeader();
 initScrollTop();
 initEffects();

@@ -1,0 +1,42 @@
+package view
+
+import (
+	"strings"
+
+	"github.com/omareloui/portfolio/internal/content"
+)
+
+// Privacy explains what the first-party analytics record.
+templ Privacy(p Page, s *content.Snapshot) {
+	@Layout(p, s) {
+		<div class="bento">
+			@card(CardProps{Span: 12, Label: s.T("footer.privacy"), Class: "privacy", Tag: "section", Attrs: map[string]any{"aria-labelledby": "privacy-title"}}) {
+				<h1 id="privacy-title" class="privacy__title">{ s.T("pv.heading") }<span class="accent">.</span></h1>
+				<p class="privacy__lead">
+					@inline(p.Lang, s.T("pv.lead"), inlineOpts{})
+				</p>
+				<h2>{ s.T("pv.collect_h") }</h2>
+				<ul>
+					for _, item := range strings.Split(s.T("pv.collect"), "\n") {
+						if strings.TrimSpace(item) != "" {
+							<li>{ strings.TrimSpace(item) }</li>
+						}
+					}
+				</ul>
+				<h2>{ s.T("pv.cookies_h") }</h2>
+				<p>{ s.T("pv.cookies") }</p>
+				<h2>{ s.T("pv.keep_h") }</h2>
+				<p>{ s.T("pv.keep") }</p>
+				<h2>{ s.T("pv.optout_h") }</h2>
+				<p>{ s.T("pv.optout") }</p>
+				<button class="btn btn--sm" type="button" data-consent-open hidden>{ s.T("pv.change") }</button>
+				<p>
+					@inline(p.Lang, s.T("pv.contact"), inlineOpts{})
+				</p>
+				<p class="privacy__credit">
+					@inline(p.Lang, s.T("pv.geo"), inlineOpts{})
+				</p>
+			}
+		</div>
+	}
+}

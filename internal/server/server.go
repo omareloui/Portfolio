@@ -16,10 +16,12 @@ import (
 	"github.com/a-h/templ"
 
 	"github.com/omareloui/portfolio/internal/admin"
+	"github.com/omareloui/portfolio/internal/analytics"
 	"github.com/omareloui/portfolio/internal/assets"
 	"github.com/omareloui/portfolio/internal/auth"
 	"github.com/omareloui/portfolio/internal/content"
 	"github.com/omareloui/portfolio/internal/db"
+	"github.com/omareloui/portfolio/internal/geo"
 	"github.com/omareloui/portfolio/internal/i18n"
 	"github.com/omareloui/portfolio/internal/uploads"
 	"github.com/omareloui/portfolio/internal/view"
@@ -36,6 +38,8 @@ type Config struct {
 	Commit string
 	// Uploads stores and serves images uploaded from the admin.
 	Uploads *uploads.Store
+	// Geo resolves visitor IPs to a location for analytics (optional).
+	Geo *geo.DB
 }
 
 type Server struct {
@@ -48,6 +52,8 @@ type Server struct {
 	resume   *resume
 
 	heartLimit *limiter
+	hitLimit   *limiter
+	analytics  *analytics.Recorder
 	reloadCh   chan struct{}
 
 	robots  []byte
@@ -62,6 +68,8 @@ func New(cfg Config, database *db.DB, store *content.Store, as *assets.Server, s
 		assets:     as,
 		sessions:   sessions,
 		heartLimit: newLimiter(30, time.Minute, 10_000),
+		hitLimit:   newLimiter(60, time.Minute, 10_000),
+		analytics:  analytics.NewRecorder(database),
 		reloadCh:   make(chan struct{}, 1),
 	}
 	s.pages = &pageCache{build: func(year int) (map[string]templ.Component, error) {
@@ -72,7 +80,7 @@ func New(cfg Config, database *db.DB, store *content.Store, as *assets.Server, s
 			slog.Error("rebuild pages", "err", err)
 		}
 	})
-	s.robots = []byte("User-agent: *\nAllow: /\nDisallow: /admin\n\nSitemap: https://omareloui.com/sitemap.xml\n")
+	s.robots = []byte("User-agent: *\nAllow: /\nDisallow: /admin\nDisallow: /a/\n\nSitemap: https://omareloui.com/sitemap.xml\n")
 	store.OnChange(func(all content.Snapshots) {
 		snap := all[i18n.EN]
 		s.setSitemap(snap)
@@ -94,7 +102,7 @@ func (s *Server) setSitemap(snap *content.Snapshot) {
 	if !snap.Settings.PersonalDisabled {
 		paths = append(paths, "/personal")
 	}
-	paths = append(paths, "/guestbook")
+	paths = append(paths, "/guestbook", "/privacy")
 
 	var b strings.Builder
 	b.WriteString(`<?xml version="1.0" encoding="UTF-8"?>
@@ -122,6 +130,9 @@ func (s *Server) Start(ctx context.Context) error {
 	}
 	go s.resume.loop(ctx)
 	go s.reloadLoop(ctx)
+	go s.analytics.Run(ctx)
+	go analytics.RunMaintenance(ctx, s.db)
+	go s.cfg.Geo.Loop(ctx)
 	go func() {
 		t := time.NewTicker(5 * time.Minute)
 		defer t.Stop()
@@ -131,6 +142,7 @@ func (s *Server) Start(ctx context.Context) error {
 				return
 			case <-t.C:
 				s.heartLimit.sweep()
+				s.hitLimit.sweep()
 			}
 		}
 	}()
@@ -175,13 +187,16 @@ func (s *Server) Handler() http.Handler {
 		}
 		mux.HandleFunc("GET "+l.Href("/personal"), s.page(l.Href("/personal")))
 		mux.HandleFunc("GET "+l.Href("/guestbook"), s.page(l.Href("/guestbook")))
+		mux.HandleFunc("GET "+l.Href("/privacy"), s.page(l.Href("/privacy")))
 	}
 	mux.HandleFunc("POST /guestbook", s.handleSign)
 	mux.HandleFunc("GET /guestbook/hearts", s.handleHearts)
 	mux.HandleFunc("POST /guestbook/{id}/heart", s.handleHeart)
 
-	mux.Handle("GET /resume", s.resume)
-	mux.Handle("GET /cv", s.resume)
+	mux.Handle("GET /resume", s.tracked(analytics.Resume, s.resume))
+	mux.Handle("GET /cv", s.tracked(analytics.Resume, s.resume))
+	mux.HandleFunc("POST /a/e", s.handleHit)
+	mux.HandleFunc("POST /a/forget", s.handleForget)
 
 	mux.HandleFunc("GET /robots.txt", s.static("text/plain; charset=utf-8", s.robots))
 	mux.HandleFunc("GET /sitemap.xml", func(w http.ResponseWriter, r *http.Request) {

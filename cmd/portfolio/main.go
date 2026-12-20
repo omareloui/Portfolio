@@ -13,6 +13,8 @@
 //	TRUST_PROXY          "1" behind a reverse proxy (use X-Forwarded-For)
 //	SECURE_COOKIES       "1" when served over HTTPS
 //	LOG_LEVEL            debug | info | warn | error (default info)
+//	GEOIP                "off" to skip the IP geolocation download (analytics
+//	                     locations); otherwise kept in "geo" next to DB_PATH
 package main
 
 import (
@@ -35,6 +37,7 @@ import (
 	"github.com/omareloui/portfolio/internal/auth"
 	"github.com/omareloui/portfolio/internal/content"
 	"github.com/omareloui/portfolio/internal/db"
+	"github.com/omareloui/portfolio/internal/geo"
 	"github.com/omareloui/portfolio/internal/server"
 	"github.com/omareloui/portfolio/internal/uploads"
 )
@@ -139,12 +142,21 @@ func run() error {
 		return fmt.Errorf("uploads dir: %w", err)
 	}
 
+	// Analytics locations: DB-IP's free city database, downloaded and
+	// refreshed in the background next to the database.
+	var geoDB *geo.DB
+	if !strings.EqualFold(os.Getenv("GEOIP"), "off") {
+		geoDB = geo.Open(filepath.Join(filepath.Dir(dbPath), "geo"))
+		defer geoDB.Close()
+	}
+
 	cfg := server.Config{
 		TrustProxy:        truthy("TRUST_PROXY"),
 		SecureCookies:     truthy("SECURE_COOKIES"),
 		AdminPasswordHash: os.Getenv("ADMIN_PASSWORD_HASH"),
 		Commit:            commit,
 		Uploads:           up,
+		Geo:               geoDB,
 	}
 	if cfg.AdminPasswordHash == "" {
 		slog.Info("ADMIN_PASSWORD_HASH not set; /admin is disabled")

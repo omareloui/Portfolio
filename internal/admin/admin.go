@@ -57,6 +57,7 @@ func New(cfg Config) *Admin {
 
 	m.HandleFunc("GET /admin", a.authed(a.dashboard))
 	m.HandleFunc("GET /admin/{$}", a.authed(a.dashboard))
+	m.HandleFunc("GET /admin/analytics", a.authed(a.analyticsPage))
 	m.HandleFunc("GET /admin/settings", a.authed(a.settingsPage))
 	m.HandleFunc("POST /admin/settings", a.authed(a.settingsPost))
 	m.HandleFunc("POST /admin/settings/resume", a.authed(a.refreshResume))
@@ -166,9 +167,14 @@ func (a *Admin) dashboard(w http.ResponseWriter, r *http.Request) {
 		}
 		counts[res.Slug] = n
 	}
+	snap, err := a.snapshot(r)
+	if err != nil {
+		a.cfg.OnError(w, r, err)
+		return
+	}
 	msg, kind := flash(r)
 	a.page(w, r, http.StatusOK, "dashboard", func() error {
-		return Dashboard(a.chrome("Admin"), counts, msg, kind).Render(r.Context(), w)
+		return Dashboard(a.chrome("Admin"), counts, &snap, msg, kind).Render(r.Context(), w)
 	})
 }
 

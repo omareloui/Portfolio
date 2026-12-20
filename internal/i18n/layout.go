@@ -25,7 +25,8 @@ var Layout = []Page{
 			"nav.pro", "nav.pro_short", "nav.personal", "nav.personal_short",
 			"nav.guestbook", "nav.resume", "nav.lang_aria", "nav.scroll_top",
 		}},
-		{Name: "Footer", Keys: []string{"footer.aria", "footer.source"}},
+		{Name: "Footer", Keys: []string{"footer.aria", "footer.source", "footer.privacy"}},
+		{Name: "Cookie banner", Keys: []string{"consent.aria", "consent.text", "consent.accept", "consent.decline"}},
 		{Name: "Screenshot gallery", Keys: []string{"gallery.prev", "gallery.next", "gallery.close", "gallery.img_alt", "photo.soon"}},
 		{Name: "Accent picker card", Keys: []string{
 			"label.paint", "picker.note", "picker.aria",
@@ -76,6 +77,13 @@ var Layout = []Page{
 		}},
 		{Name: "Notes", Keys: []string{
 			"gb.entries_aria", "gb.empty", "gb.signed", "gb.like", "gb.unlike", "gb.owner_title", "gb.owner_name",
+		}},
+	}},
+	{Name: "Privacy", Sections: []Section{
+		{Name: "SEO", Keys: []string{"privacy.title", "privacy.description"}},
+		{Name: "Page", Keys: []string{
+			"pv.heading", "pv.lead", "pv.collect_h", "pv.collect", "pv.cookies_h", "pv.cookies",
+			"pv.keep_h", "pv.keep", "pv.optout_h", "pv.optout", "pv.change", "pv.contact", "pv.geo",
 		}},
 	}},
 	{Name: "404", Sections: []Section{

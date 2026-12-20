@@ -53,6 +53,31 @@ type Heart struct {
 	Voter   string
 }
 
+type Hit struct {
+	ID       int64
+	Ts       int64
+	Kind     string
+	Path     string
+	Lang     string
+	Target   string
+	Referrer string
+	Visitor  string
+	New      int64
+	Country  string
+	City     string
+	Device   string
+	Browser  string
+	Os       string
+}
+
+type HitsDaily struct {
+	Day      string
+	Metric   string
+	Key      string
+	Hits     int64
+	Visitors int64
+}
+
 type Hobby struct {
 	ID          int64
 	Pos         int64

@@ -176,7 +176,7 @@ func etagMatch(header, etag string) bool {
 // their localized path ("/", "/es/personal", …).
 func (s *Server) pageComponents(all content.Snapshots, year int) map[string]templ.Component {
 	langs := all[i18n.EN].Settings.Langs
-	pages := make(map[string]templ.Component, 3*len(langs))
+	pages := make(map[string]templ.Component, 4*len(langs))
 	for _, l := range langs {
 		snap := all[l]
 		base := view.Page{Lang: l, CSS: s.assets.Manifest["main.css"], JS: s.assets.Manifest["main.js"], Year: year, ScrollTop: true}
@@ -196,8 +196,14 @@ func (s *Server) pageComponents(all content.Snapshots, year int) map[string]temp
 		gb.Title = snap.T("guestbook.title")
 		gb.Description = snap.T("guestbook.description")
 
+		priv := base
+		priv.Path = "/privacy"
+		priv.Title = snap.T("privacy.title")
+		priv.Description = snap.T("privacy.description")
+
 		pages[l.Href("/")] = view.Home(home, snap, view.HomeExtra{ResumeLabel: s.resume.label(snap)})
 		pages[l.Href("/guestbook")] = view.Guestbook(gb, snap)
+		pages[l.Href("/privacy")] = view.Privacy(priv, snap)
 		if !snap.Settings.PersonalDisabled {
 			pages[l.Href("/personal")] = view.Personal(personal, snap)
 		}

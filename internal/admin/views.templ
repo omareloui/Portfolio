@@ -92,6 +92,7 @@ templ adminMenu(current string) {
 		<summary class="btn btn--sm">Menu</summary>
 		<nav class="admin-menu__nav" aria-label="Admin sections">
 			<a class="admin-menu__home" href="/admin" aria-current={ cur(current, "") }>Overview</a>
+			<a class="admin-menu__home" href="/admin/analytics" aria-current={ cur(current, "analytics") }>Analytics</a>
 			for _, g := range Nav {
 				<div class="admin-menu__group">
 					<p class="admin-menu__title">{ g.Name }</p>
@@ -134,9 +135,22 @@ templ LoginPage(c Chrome, msg, kind string) {
 
 // Dashboard is an overview: one card per public page with what can be
 // edited on it.
-templ Dashboard(c Chrome, counts map[string]int64, msg, kind string) {
+templ Dashboard(c Chrome, counts map[string]int64, snap *Snapshot, msg, kind string) {
 	@adminFrame(c, "Overview", "", msg, kind, nil) {
 		<div class="admin-cards">
+			if snap != nil {
+				<a class="admin-card admin-card--stats" href="/admin/analytics?range=7d">
+					<h2 class="admin-card__title">Last 7 days</h2>
+					<dl class="admin-stats">
+						<div><dt>Pageviews</dt><dd>{ fmtInt(snap.Views) }</dd></div>
+						<div><dt>Visitors</dt><dd>{ fmtInt(snap.Visitors) }</dd></div>
+					</dl>
+					<svg class="admin-spark" viewBox="0 0 120 28" preserveAspectRatio="none" aria-hidden="true">
+						<polyline points={ snap.Spark }></polyline>
+					</svg>
+					<span class="admin-card__more">Analytics →</span>
+				</a>
+			}
 			for _, g := range Nav {
 				<section class="admin-card">
 					<h2 class="admin-card__title">{ g.Name }</h2>
@@ -560,4 +574,99 @@ templ uploadControl(id, name, accept, label string, multiple, required bool) {
 		</span>
 		<ul class="upload__files" data-upload-files hidden></ul>
 	</div>
+}
+
+// Analytics is the first-party traffic report.
+templ Analytics(c Chrome, v AnalyticsView, msg, kind string) {
+	@adminFrame(c, "Analytics", "analytics", msg, kind, nil) {
+		<nav class="admin-ranges" aria-label="Period">
+			for _, r := range v.Ranges {
+				<a class="btn btn--sm" href={ templ.SafeURL("/admin/analytics?range=" + r.Key) } aria-current={ cur(v.Range, r.Key) }>{ r.Label }</a>
+			}
+		</nav>
+		<p class="admin-table__note">
+			{ v.Period }
+			if v.Approx {
+				· older than 90 days: from daily rollups, visitor counts are approximate
+			}
+		</p>
+		<div class="admin-kpis">
+			for _, k := range v.KPIs {
+				<div class="admin-kpi" title={ k.Hint }>
+					<p class="admin-kpi__label">{ k.Label }</p>
+					<p class="admin-kpi__value">{ k.Value }</p>
+					if k.Delta != "" {
+						<p class="admin-kpi__delta" data-trend={ k.Trend }>{ k.Delta } <span>vs previous</span></p>
+					}
+				</div>
+			}
+		</div>
+		<section class="admin-section">
+			<h2 class="admin-section__title">Traffic by { v.Bucket }</h2>
+			if v.Chart.Empty {
+				<p class="admin-table__note">No visits in this period yet.</p>
+			} else {
+				<figure class="admin-chart">
+					<div class="admin-chart__legend">
+						<span class="admin-chart__key admin-chart__key--bar">Pageviews</span>
+						<span class="admin-chart__key admin-chart__key--line">Visitors</span>
+						<span class="admin-chart__max">max { fmtInt(v.Chart.Max) }</span>
+					</div>
+					<svg class="admin-chart__svg" viewBox={ "0 0 " + strconv.Itoa(v.Chart.W) + " " + strconv.Itoa(v.Chart.H) } preserveAspectRatio="none" role="img" aria-label="Pageviews and visitors over time">
+						for _, b := range v.Chart.Bars {
+							<rect x={ fnum(b.X) } y={ fnum(b.Y) } width={ fnum(b.W) } height={ fnum(b.H) }>
+								<title>{ b.Title }</title>
+							</rect>
+						}
+						<polyline points={ v.Chart.Line } vector-effect="non-scaling-stroke"></polyline>
+					</svg>
+					<figcaption class="admin-chart__axis">
+						<span>{ v.Chart.From }</span>
+						<span>{ v.Chart.To }</span>
+					</figcaption>
+				</figure>
+			}
+		</section>
+		<div class="admin-tops">
+			for _, t := range v.Tables {
+				@topTable(t)
+			}
+		</div>
+		@topTable(v.Outlink)
+		<p class="admin-table__note">
+			Bots, your own (signed-in) visits and visitors who declined cookies (or send GPC / Do Not Track) aren't counted.
+			Visitor counts only include browsers that accepted cookies; others are counted anonymously in pageviews and the breakdowns. Locations:
+			<a href="https://db-ip.com" target="_blank" rel="noopener">IP geolocation by DB-IP</a> (CC BY 4.0).
+		</p>
+	}
+}
+
+templ topTable(t TopTable) {
+	<section class="admin-top">
+		<h2 class="admin-section__title">{ t.Title }</h2>
+		if len(t.Rows) == 0 {
+			<p class="admin-table__note">Nothing yet.</p>
+		} else {
+			<table class="admin-table admin-top__table">
+				<thead>
+					<tr><th>{ t.KeyLabel }</th><th>Visitors</th><th>Hits</th></tr>
+				</thead>
+				<tbody>
+					for _, r := range t.Rows {
+						<tr style={ "--pct: " + pct(r.Pct) }>
+							<td class="admin-top__key">
+								if r.Href != "" {
+									<a href={ templ.SafeURL(r.Href) } target="_blank" rel="noopener noreferrer">{ r.Label }</a>
+								} else {
+									{ r.Label }
+								}
+							</td>
+							<td>{ fmtInt(r.Visitors) }</td>
+							<td>{ fmtInt(r.Hits) }</td>
+						</tr>
+					}
+				</tbody>
+			</table>
+		}
+	</section>
 }

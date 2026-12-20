@@ -12,7 +12,8 @@ workbox.setConfig({ debug: false });
 
 // Never cache the admin or live guestbook data (workbox only routes GETs,
 // so form POSTs always go straight to the network).
-const isPrivate = url => url.pathname.startsWith("/admin") || url.pathname === "/guestbook/hearts";
+const isPrivate = url =>
+  url.pathname.startsWith("/admin") || url.pathname.startsWith("/a/") || url.pathname === "/guestbook/hearts";
 
 // Navigation
 workbox.routing.registerRoute(

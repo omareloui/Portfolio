@@ -6,6 +6,7 @@ require (
 	github.com/a-h/templ v0.3.1020
 	github.com/andybalholm/brotli v1.3.0
 	github.com/evanw/esbuild v0.28.2
+	github.com/oschwald/maxminddb-golang/v2 v2.10.0
 	golang.org/x/crypto v0.62.0
 	modernc.org/sqlite v1.64.0
 )

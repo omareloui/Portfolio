@@ -4,8 +4,9 @@ My portfolio website: a single Go binary rendering [templ](https://templ.guide) 
 
 - Pixel bento layout with GSAP animations (vendored, no CDN)
 - English, Spanish and Egyptian Arabic (RTL), served under `/`, `/es` and `/ar`
-- Home, personal page and guestbook; `/resume` (or `/cv`) proxies the resume PDF
+- Home, personal page, guestbook and privacy notice; `/resume` (or `/cv`) proxies the resume PDF
 - Admin at `/admin`: edit content and translations, upload images, toggle languages and the personal page, refetch the resume, and download or import the SQLite database
+- First-party analytics in the same database (no Google Analytics), shown at `/admin/analytics`
 
 ## Requirements
 
@@ -57,8 +58,15 @@ Use a different admin password with `make env ADMIN_PASS='something long'`, or h
 | `TRUST_PROXY`         | off            | Use `X-Forwarded-For` for client IPs         |
 | `SECURE_COOKIES`      | off            | Set when served over HTTPS                   |
 | `LOG_LEVEL`           | `info`         | `debug`, `info`, `warn`, `error`             |
+| `GEOIP`               | on             | `off` skips the IP geolocation download      |
 
 Images uploaded from the admin are stored in `UPLOADS_DIR` (`/data/uploads` in Docker, on the same volume as the database). The `.db` download doesn't include them: download them separately as a `.zip` from the admin dashboard, and import that `.zip` there to restore them.
+
+## Analytics
+
+The page script sends a pageview beacon (`POST /a/e`) on load and one per outbound link click; resume downloads and guestbook signs and hearts are recorded server-side. Bots, signed-in admin visits and browsers sending Global Privacy Control (`Sec-GPC: 1`) or Do Not Track (`DNT: 1`) are skipped; `/privacy` explains all this to visitors. A cookie banner asks before the first-party `vid` cookie (new vs returning visitors) is set: until a choice is made, pageviews are counted anonymously; after "Decline" nothing is recorded and `vid` is cleared (`POST /a/forget`).
+
+Raw IPs are never stored: they are resolved to a country and city with the free [DB-IP City Lite](https://db-ip.com/db/lite.php) database (CC BY 4.0), downloaded into `geo/` next to the database on first start and refreshed monthly. Raw hits are kept for 90 days; daily rollups (`hits_daily`) are kept forever and back the longer ranges in the admin.
 
 ---
 

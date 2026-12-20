@@ -15,5 +15,9 @@ internal/assets/dist/*
 /uploads/
 /data/uploads/
 
+# IP geolocation database (downloaded at runtime)
+/geo/
+/data/geo/
+
 # Personal Claude Code settings
 .claude/settings.local.json

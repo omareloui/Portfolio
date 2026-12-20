@@ -58,6 +58,17 @@ func (q *Queries) EnsureUIText(ctx context.Context, arg EnsureUITextParams) erro
 	return err
 }
 
+const firstHitTS = `-- name: FirstHitTS :one
+SELECT CAST(coalesce(min(ts), 0) AS INTEGER) FROM hits
+`
+
+func (q *Queries) FirstHitTS(ctx context.Context) (int64, error) {
+	row := q.db.QueryRowContext(ctx, firstHitTS)
+	var column_1 int64
+	err := row.Scan(&column_1)
+	return column_1, err
+}
+
 const getHeartState = `-- name: GetHeartState :one
 SELECT hearts, owner_hearted FROM guestbook WHERE id = ? AND hidden = 0
 `
@@ -127,6 +138,46 @@ func (q *Queries) InsertHeart(ctx context.Context, arg InsertHeartParams) (int64
 	return result.RowsAffected()
 }
 
+const insertHit = `-- name: InsertHit :exec
+INSERT INTO hits (ts, kind, path, lang, target, referrer, visitor, new, country, city, device, browser, os)
+VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
+`
+
+type InsertHitParams struct {
+	Ts       int64
+	Kind     string
+	Path     string
+	Lang     string
+	Target   string
+	Referrer string
+	Visitor  string
+	New      int64
+	Country  string
+	City     string
+	Device   string
+	Browser  string
+	Os       string
+}
+
+func (q *Queries) InsertHit(ctx context.Context, arg InsertHitParams) error {
+	_, err := q.db.ExecContext(ctx, insertHit,
+		arg.Ts,
+		arg.Kind,
+		arg.Path,
+		arg.Lang,
+		arg.Target,
+		arg.Referrer,
+		arg.Visitor,
+		arg.New,
+		arg.Country,
+		arg.City,
+		arg.Device,
+		arg.Browser,
+		arg.Os,
+	)
+	return err
+}
+
 const insertQuote = `-- name: InsertQuote :exec
 INSERT INTO quotes (text, author) VALUES (?, ?)
 `
@@ -139,6 +190,17 @@ type InsertQuoteParams struct {
 func (q *Queries) InsertQuote(ctx context.Context, arg InsertQuoteParams) error {
 	_, err := q.db.ExecContext(ctx, insertQuote, arg.Text, arg.Author)
 	return err
+}
+
+const lastRolledDay = `-- name: LastRolledDay :one
+SELECT CAST(coalesce(max(day), '') AS TEXT) FROM hits_daily
+`
+
+func (q *Queries) LastRolledDay(ctx context.Context) (string, error) {
+	row := q.db.QueryRowContext(ctx, lastRolledDay)
+	var column_1 string
+	err := row.Scan(&column_1)
+	return column_1, err
 }
 
 const listCounters = `-- name: ListCounters :many
@@ -788,6 +850,18 @@ func (q *Queries) ListWork(ctx context.Context) ([]Work, error) {
 		return nil, err
 	}
 	return items, nil
+}
+
+const purgeHits = `-- name: PurgeHits :execrows
+DELETE FROM hits WHERE ts < ?
+`
+
+func (q *Queries) PurgeHits(ctx context.Context, ts int64) (int64, error) {
+	result, err := q.db.ExecContext(ctx, purgeHits, ts)
+	if err != nil {
+		return 0, err
+	}
+	return result.RowsAffected()
 }
 
 const quoteAt = `-- name: QuoteAt :one

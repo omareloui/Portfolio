@@ -15,6 +15,7 @@ import (
 	"unicode"
 	"unicode/utf8"
 
+	"github.com/omareloui/portfolio/internal/analytics"
 	"github.com/omareloui/portfolio/internal/db"
 	"github.com/omareloui/portfolio/internal/i18n"
 	"github.com/omareloui/portfolio/internal/view"
@@ -115,6 +116,7 @@ func (s *Server) handleSign(w http.ResponseWriter, r *http.Request) {
 		s.serverError(w, r, err)
 		return
 	}
+	s.track(w, r, analytics.Sign, gbPath, "", "")
 	if err := s.store.Reload(ctx); err != nil {
 		slog.Error("reload after sign", "err", err)
 	}
@@ -215,6 +217,9 @@ func (s *Server) handleHeart(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	s.scheduleReload()
+	if mine {
+		s.track(w, r, analytics.Heart, s.lang(i18n.Parse(r.PostFormValue("lang"))).Href("/guestbook"), "", "")
+	}
 
 	if strings.Contains(r.Header.Get("Accept"), "application/json") {
 		w.Header().Set("Cache-Control", "no-store")

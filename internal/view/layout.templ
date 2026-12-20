@@ -6,8 +6,6 @@ import (
 	"github.com/omareloui/portfolio/internal/content"
 )
 
-const gTagID = "G-MD040L0DB2"
-
 templ Layout(p Page, s *content.Snapshot) {
 	<!DOCTYPE html>
 	<html lang={ p.Lang.HTMLLang() } dir={ p.Lang.Dir() } class="no-js">
@@ -38,6 +36,7 @@ templ Layout(p Page, s *content.Snapshot) {
 				{ children... }
 			</main>
 			@footer(p, s)
+			@consentBanner(p, s)
 			if p.ScrollTop {
 				<button class="scroll-top btn" type="button" aria-label={ s.T("nav.scroll_top") } data-hidden="true">
 					<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5" stroke-linecap="square">
@@ -89,7 +88,6 @@ templ head(p Page, s *content.Snapshot) {
 	<link rel="apple-touch-icon" href="/pwd/icons/logo_x180.png"/>
 	if !p.NoIndex {
 		@seo(p, s)
-		@gtag()
 	}
 }
 
@@ -117,17 +115,6 @@ templ seo(p Page, s *content.Snapshot) {
 	<meta name="twitter:image" content={ siteURL + "/images/heading.png" }/>
 	<meta name="twitter:image:alt" content={ s.T("site.og_image_alt") }/>
 	@templ.JSONScript("", personLD(s)).WithType("application/ld+json")
-}
-
-// gtag loads async straight from Google (no Partytown, no extra bundle).
-templ gtag() {
-	<script async src={ "https://www.googletagmanager.com/gtag/js?id=" + gTagID }></script>
-	<script>
-		window.dataLayer = window.dataLayer || [];
-		function gtag() { dataLayer.push(arguments); }
-		gtag("js", new Date());
-		gtag("config", "G-MD040L0DB2");
-	</script>
 }
 
 templ header(p Page, s *content.Snapshot) {
@@ -199,12 +186,28 @@ templ langList(p Page, s *content.Snapshot, class string) {
 	</ul>
 }
 
+// consentBanner asks before the analytics cookie is set. Hidden until the
+// page script finds no saved choice (pages are cached, so the server can't
+// decide); without JS nothing is tracked, so it stays hidden.
+templ consentBanner(p Page, s *content.Snapshot) {
+	<section class="consent" data-consent hidden aria-label={ s.T("consent.aria") }>
+		<p class="consent__text">
+			@inline(p.Lang, s.T("consent.text"), inlineOpts{})
+		</p>
+		<div class="consent__actions">
+			<button class="btn btn--sm" type="button" data-consent-choice="no">{ s.T("consent.decline") }</button>
+			<button class="btn btn--sm btn--primary" type="button" data-consent-choice="yes">{ s.T("consent.accept") }</button>
+		</div>
+	</section>
+}
+
 templ footer(p Page, s *content.Snapshot) {
 	<footer class="site-footer">
 		<div class="site-footer__inner">
 			<p>© { strconv.Itoa(p.Year) } { s.T("site.name") }</p>
 			<nav class="site-footer__links" aria-label={ s.T("footer.aria") }>
 				<a href={ templ.SafeURL(p.Href("/guestbook")) }>{ s.T("nav.guestbook") }</a>
+				<a href={ templ.SafeURL(p.Href("/privacy")) }>{ s.T("footer.privacy") }</a>
 				<a href={ templ.SafeURL(content.LinksURL("portfolio-gh")) } target="_blank" rel="noopener">{ s.T("footer.source") } ↗</a>
 			</nav>
 		</div>
