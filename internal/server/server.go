@@ -196,8 +196,13 @@ func (s *Server) Handler() http.Handler {
 	mux.Handle("GET /guestbook/hearts", s.unlessHidden("guestbook", http.HandlerFunc(s.handleHearts)))
 	mux.Handle("POST /guestbook/{id}/heart", s.unlessHidden("guestbook", http.HandlerFunc(s.handleHeart)))
 
-	mux.Handle("GET /resume", s.unlessHidden("resume", s.tracked(analytics.Resume, s.resume)))
-	mux.Handle("GET /cv", s.unlessHidden("resume", s.tracked(analytics.Resume, s.resume)))
+	// The old static site served /resume/ and /cv/ and 301'd the bare paths
+	// there; browsers cache that redirect, so serve the slash forms directly
+	// (redirecting back would loop).
+	resume := s.unlessHidden("resume", s.tracked(analytics.Resume, s.resume))
+	for _, p := range []string{"/resume", "/resume/{$}", "/cv", "/cv/{$}"} {
+		mux.Handle("GET "+p, resume)
+	}
 	mux.HandleFunc("POST /a/e", s.handleHit)
 	mux.HandleFunc("POST /a/forget", s.handleForget)
 

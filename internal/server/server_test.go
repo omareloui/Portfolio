@@ -803,7 +803,7 @@ func TestResume(t *testing.T) {
 		time.Sleep(20 * time.Millisecond)
 	}
 
-	for _, p := range []string{"/resume", "/cv"} {
+	for _, p := range []string{"/resume", "/cv", "/resume/", "/cv/"} {
 		res, body := e.do(e.client(), "GET", p, nil, nil)
 		if res.StatusCode != 200 || body != pdf {
 			t.Fatalf("%s: %d", p, res.StatusCode)
