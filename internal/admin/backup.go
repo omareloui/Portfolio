@@ -232,9 +232,18 @@ func (a *Admin) importImages(zr *zip.Reader, prefix string, hasDB bool) (msg str
 
 // ---- copies kept on the server -------------------------------------------
 
-// saveCopy snapshots the live database next to it.
+// saveCopy snapshots the live database next to it, under the posted label.
 func (a *Admin) saveCopy(w http.ResponseWriter, r *http.Request) {
-	path, err := a.cfg.DB.SaveCopy(r.Context(), "manual")
+	r.Body = http.MaxBytesReader(w, r.Body, 4<<10)
+	if err := r.ParseForm(); err != nil {
+		http.Error(w, "bad form", http.StatusBadRequest)
+		return
+	}
+	label := "manual"
+	if slug := slugLabel(r.PostForm.Get("label")); slug != "" {
+		label += "-" + slug
+	}
+	path, err := a.cfg.DB.SaveCopy(r.Context(), label)
 	if err != nil {
 		redirectFlash(w, r, "/admin/backup", "err", "Snapshot failed: "+err.Error()+".")
 		return
@@ -318,4 +327,29 @@ func (a *Admin) removeSaved(w http.ResponseWriter, r *http.Request) {
 	}
 	slog.Info("db copy deleted", "path", p)
 	redirectFlash(w, r, "/admin/backup", "ok", "Deleted "+filepath.Base(p)+".")
+}
+
+// maxLabel caps a hand-typed copy label, as it ends up in a file name.
+const maxLabel = 40
+
+// slugLabel turns a typed label into lowercase words joined by dashes,
+// safe in a file name ("Before redesign!" → "before-redesign").
+func slugLabel(s string) string {
+	var b strings.Builder
+	dash := false
+	for _, r := range strings.ToLower(s) {
+		if b.Len() >= maxLabel {
+			break
+		}
+		if !('a' <= r && r <= 'z' || '0' <= r && r <= '9') {
+			dash = true
+			continue
+		}
+		if dash && b.Len() > 0 {
+			b.WriteByte('-')
+		}
+		dash = false
+		b.WriteRune(r)
+	}
+	return strings.TrimRight(b.String()[:min(b.Len(), maxLabel)], "-")
 }

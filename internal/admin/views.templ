@@ -4,6 +4,7 @@ import (
 	"fmt"
 	"net/url"
 	"strconv"
+	"strings"
 	"time"
 
 	"github.com/omareloui/portfolio/internal/content"
@@ -219,8 +220,15 @@ templ savedCopies(saved []db.Saved) {
 	<section class="admin-section" id="saved">
 		<h2 class="admin-section__title">Saved on the server</h2>
 		<p class="field__hint">Database copies kept next to the live one. Switching replaces the live database with a copy; the current one is saved here first, so you can always switch back. Images aren't part of these copies and are never removed.</p>
-		<form class="admin-form__foot" method="post" action="/admin/backup/saved">
-			<button class="btn" type="submit">Save a copy now</button>
+		<form class="admin-form" method="post" action="/admin/backup/saved">
+			<div class="field">
+				<label for="f-copy-label">Label</label>
+				<input id="f-copy-label" name="label" type="text" maxlength="40" placeholder="e.g. before redesign"/>
+				<span class="field__hint">Optional. Letters and numbers; it becomes part of the file name.</span>
+			</div>
+			<div class="admin-form__foot">
+				<button class="btn" type="submit">Save a copy now</button>
+			</div>
 		</form>
 		if len(saved) == 0 {
 			<p class="muted">No copies yet.</p>
@@ -260,6 +268,9 @@ templ savedCopies(saved []db.Saved) {
 
 // savedReason describes why a copy was made, from its label.
 func savedReason(label string) string {
+	if l, ok := strings.CutPrefix(label, "manual-"); ok {
+		return "Saved by hand: " + strings.ReplaceAll(l, "-", " ")
+	}
 	switch label {
 	case "manual":
 		return "Saved by hand"

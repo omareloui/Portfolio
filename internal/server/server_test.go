@@ -1127,6 +1127,22 @@ func TestAdminSavedCopies(t *testing.T) {
 	if _, page := e.do(c, "GET", "/admin/backup", nil, nil); !strings.Contains(page, name) {
 		t.Error("backup page should list the copy")
 	}
+
+	// A typed label becomes part of the name.
+	if res, _ := e.do(c, "POST", "/admin/backup/saved", url.Values{"label": {"  Before ReDesign!! ../x "}}, nil); !strings.Contains(res.Header.Get("Location"), "ok=") {
+		t.Fatalf("labelled snapshot: %q", res.Header.Get("Location"))
+	}
+	saved, _ = e.db.ListSaved()
+	if len(saved) != 2 || saved[0].Label != "manual-before-redesign-x" {
+		t.Fatalf("want a labelled copy first, got %+v", saved)
+	}
+	if _, page := e.do(c, "GET", "/admin/backup", nil, nil); !strings.Contains(page, "Saved by hand: before redesign x") {
+		t.Error("backup page should show the label")
+	}
+	labelled := saved[0].Name
+	if res, _ := e.do(c, "POST", "/admin/backup/saved/"+labelled+"/delete", url.Values{"confirm": {"yes"}}, nil); !strings.Contains(res.Header.Get("Location"), "ok=") {
+		t.Fatalf("delete labelled: %q", res.Header.Get("Location"))
+	}
 	res, body := e.do(c, "GET", "/admin/backup/saved/"+name, nil, nil)
 	if res.StatusCode != 200 || !strings.HasPrefix(body, "SQLite format 3\x00") {
 		t.Fatalf("download copy: %d", res.StatusCode)
