@@ -131,15 +131,20 @@ func TestExportImport(t *testing.T) {
 	os.WriteFile(filepath.Join(src.Dir, "stray.txt"), []byte("x"), 0o644)
 
 	var buf bytes.Buffer
-	if err := src.Export(&buf); err != nil {
+	zw := zip.NewWriter(&buf)
+	if w, _ := zw.Create("other.db"); w != nil {
+		w.Write([]byte("ignored: outside the prefix"))
+	}
+	if err := src.Export(zw, "uploads/"); err != nil {
 		t.Fatal(err)
 	}
+	zw.Close()
 
 	dst, _ := New(t.TempDir())
 	if _, _, err := dst.save("projects", "a.png", bytes.NewReader(pngBytes(t, 3))); err != nil {
 		t.Fatal(err)
 	}
-	st, err := dst.Import(bytes.NewReader(buf.Bytes()), int64(buf.Len()))
+	st, err := dst.Import(readZip(t, buf.Bytes()), "uploads/")
 	if err != nil || st != (ImportStats{Added: 1, Existing: 1}) {
 		t.Fatalf("import = %+v, %v", st, err)
 	}
@@ -149,13 +154,9 @@ func TestExportImport(t *testing.T) {
 		}
 	}
 
-	if _, err := dst.Import(bytes.NewReader([]byte("not a zip")), 9); !errors.Is(err, ErrInvalid) {
-		t.Errorf("garbage: %v", err)
-	}
-
 	// Hostile or wrong entries are skipped, never written.
 	var evil bytes.Buffer
-	zw := zip.NewWriter(&evil)
+	zw = zip.NewWriter(&evil)
 	for name, data := range map[string][]byte{
 		"../escape.png":                 pngBytes(t, 5),
 		"projects/.hidden.png":          pngBytes(t, 5),
@@ -168,7 +169,7 @@ func TestExportImport(t *testing.T) {
 	}
 	zw.Close()
 	fresh, _ := New(filepath.Join(t.TempDir(), "up"))
-	st, err = fresh.Import(bytes.NewReader(evil.Bytes()), int64(evil.Len()))
+	st, err = fresh.Import(readZip(t, evil.Bytes()), "")
 	if err != nil || st != (ImportStats{Skipped: 5}) {
 		t.Fatalf("evil import = %+v, %v", st, err)
 	}
@@ -182,4 +183,13 @@ func TestExportImport(t *testing.T) {
 	if n != 0 {
 		t.Errorf("evil import wrote %d files", n)
 	}
+}
+
+func readZip(t *testing.T, b []byte) *zip.Reader {
+	t.Helper()
+	zr, err := zip.NewReader(bytes.NewReader(b), int64(len(b)))
+	if err != nil {
+		t.Fatal(err)
+	}
+	return zr
 }

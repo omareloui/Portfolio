@@ -1,6 +1,7 @@
 package server
 
 import (
+	"archive/zip"
 	"bytes"
 	"context"
 	"encoding/json"
@@ -1004,26 +1005,62 @@ func TestAdminBackup(t *testing.T) {
 	}
 	e.do(c, "POST", "/admin/login", url.Values{"password": {testPassword}}, nil)
 
-	res, dump := e.do(c, "GET", "/admin/backup/download", nil, nil)
-	if res.StatusCode != 200 || !strings.HasPrefix(dump, "SQLite format 3\x00") {
-		t.Fatalf("download: status %d, header %q", res.StatusCode, dump[:min(16, len(dump))])
+	shelf := map[string]string{"pos": "1", "kind": "book", "title": "Dune", "cover": ""}
+	if res, _ := e.multipart(c, "/admin/shelf/new", shelf, map[string][][]byte{"upload-cover": {testPNG(t, 4)}}); !strings.Contains(res.Header.Get("Location"), "ok=") {
+		t.Fatalf("shelf save: %q", res.Header.Get("Location"))
+	}
+	var cover string
+	e.db.R.QueryRow(`SELECT cover FROM favorites WHERE title = 'Dune'`).Scan(&cover)
+
+	res, archive := e.do(c, "GET", "/admin/backup/download", nil, nil)
+	if res.StatusCode != 200 || res.Header.Get("Content-Type") != "application/zip" {
+		t.Fatalf("download: %d %s", res.StatusCode, res.Header.Get("Content-Type"))
 	}
 	if !strings.Contains(res.Header.Get("Content-Disposition"), "attachment") {
 		t.Error("download should be an attachment")
 	}
+	zr, err := zip.NewReader(strings.NewReader(archive), int64(len(archive)))
+	if err != nil {
+		t.Fatal(err)
+	}
+	var dump, coverData string
+	for _, f := range zr.File {
+		rc, _ := f.Open()
+		b, _ := io.ReadAll(rc)
+		rc.Close()
+		switch f.Name {
+		case "portfolio.db":
+			dump = string(b)
+		case "uploads/" + strings.TrimPrefix(cover, uploads.Prefix):
+			coverData = string(b)
+		}
+	}
+	if !strings.HasPrefix(dump, "SQLite format 3\x00") || coverData == "" {
+		t.Fatalf("archive should hold the database and the cover, got %d entries", len(zr.File))
+	}
 
+	// Change the content and lose the image, then restore both.
 	const marker = "Changed after the backup."
 	e.do(c, "POST", "/admin/now/1", url.Values{"pos": {"1"}, "text": {marker}}, nil)
 	if _, home := e.do(c, "GET", "/", nil, nil); !strings.Contains(home, marker) {
 		t.Fatal("edit should show on the home page")
 	}
+	removeCover := func() {
+		t.Helper()
+		if err := os.Remove(filepath.Join(e.uploads.Dir, strings.TrimPrefix(cover, uploads.Prefix))); err != nil {
+			t.Fatal(err)
+		}
+	}
+	removeCover()
 
 	for name, tc := range map[string]struct {
 		fields map[string]string
 		file   []byte
 	}{
-		"garbage":     {map[string]string{"confirm": "yes"}, []byte("definitely not a database")},
-		"unconfirmed": {nil, []byte(dump)},
+		"garbage":     {map[string]string{"confirm": "yes"}, []byte("definitely not a backup")},
+		"empty zip":   {map[string]string{"confirm": "yes"}, zipOf(t, map[string][]byte{"readme.txt": []byte("hi")})},
+		"bad db":      {map[string]string{"confirm": "yes"}, zipOf(t, map[string][]byte{"portfolio.db": []byte("nope")})},
+		"unconfirmed": {nil, []byte(archive)},
 		"no file":     {map[string]string{"confirm": "yes"}, nil},
 	} {
 		if res := e.upload(c, "/admin/backup/import", tc.fields, tc.file); !strings.Contains(res.Header.Get("Location"), "err=") {
@@ -1034,8 +1071,8 @@ func TestAdminBackup(t *testing.T) {
 		t.Fatal("rejected imports must not touch the data")
 	}
 
-	res = e.upload(c, "/admin/backup/import", map[string]string{"confirm": "yes"}, []byte(dump))
-	if loc := res.Header.Get("Location"); !strings.Contains(loc, "ok=") {
+	res = e.upload(c, "/admin/backup/import", map[string]string{"confirm": "yes"}, []byte(archive))
+	if loc := res.Header.Get("Location"); !strings.Contains(loc, "ok=") || !strings.Contains(loc, "1+added") {
 		t.Fatalf("import should succeed, got %q", loc)
 	}
 	if _, home := e.do(c, "GET", "/", nil, nil); strings.Contains(home, marker) {
@@ -1048,54 +1085,43 @@ func TestAdminBackup(t *testing.T) {
 	if saved, _ := filepath.Glob(e.db.Path + ".pre-import-*.db"); len(saved) != 1 {
 		t.Errorf("want one pre-import copy, got %v", saved)
 	}
+	if res, img := e.do(e.client(), "GET", cover, nil, nil); res.StatusCode != 200 || img != coverData {
+		t.Fatalf("restored upload: %d", res.StatusCode)
+	}
 
 	// The app keeps writing to the restored database.
 	if res, _ := e.do(c, "POST", "/admin/now/1", url.Values{"pos": {"1"}, "text": {"After import."}}, nil); !strings.Contains(res.Header.Get("Location"), "ok=") {
 		t.Errorf("write after import failed: %q", res.Header.Get("Location"))
 	}
+
+	// Older backups: a bare database, and an images-only zip.
+	if res := e.upload(c, "/admin/backup/import", map[string]string{"confirm": "yes"}, []byte(dump)); !strings.Contains(res.Header.Get("Location"), "ok=") {
+		t.Errorf("bare .db import should succeed, got %q", res.Header.Get("Location"))
+	}
+	removeCover()
+	legacy := zipOf(t, map[string][]byte{strings.TrimPrefix(cover, uploads.Prefix): []byte(coverData)})
+	if loc := e.upload(c, "/admin/backup/import", map[string]string{"confirm": "yes"}, legacy).Header.Get("Location"); !strings.Contains(loc, "1+added") {
+		t.Errorf("images-only import should succeed, got %q", loc)
+	}
+	if res, _ := e.do(e.client(), "GET", cover, nil, nil); res.StatusCode != 200 {
+		t.Errorf("legacy restored upload: %d", res.StatusCode)
+	}
 }
 
-func TestAdminUploadsBackup(t *testing.T) {
-	e := newEnv(t, "")
-	c := e.client()
-
-	if res, _ := e.do(c, "GET", "/admin/backup/uploads", nil, nil); res.Header.Get("Location") != "/admin/login" {
-		t.Fatal("unauthenticated download should redirect to login")
+// zipOf builds a zip archive from name → content.
+func zipOf(t *testing.T, files map[string][]byte) []byte {
+	t.Helper()
+	var buf bytes.Buffer
+	zw := zip.NewWriter(&buf)
+	for name, data := range files {
+		w, err := zw.Create(name)
+		if err != nil {
+			t.Fatal(err)
+		}
+		w.Write(data)
 	}
-	if res := e.upload(c, "/admin/backup/uploads", nil, []byte("x")); res.Header.Get("Location") != "/admin/login" {
-		t.Fatal("unauthenticated import should redirect to login")
-	}
-	e.do(c, "POST", "/admin/login", url.Values{"password": {testPassword}}, nil)
-
-	shelf := map[string]string{"pos": "1", "kind": "book", "title": "Dune", "cover": ""}
-	if res, _ := e.multipart(c, "/admin/shelf/new", shelf, map[string][][]byte{"upload-cover": {testPNG(t, 4)}}); !strings.Contains(res.Header.Get("Location"), "ok=") {
-		t.Fatalf("shelf save: %q", res.Header.Get("Location"))
-	}
-	var cover string
-	e.db.R.QueryRow(`SELECT cover FROM favorites WHERE title = 'Dune'`).Scan(&cover)
-
-	res, archive := e.do(c, "GET", "/admin/backup/uploads", nil, nil)
-	if res.StatusCode != 200 || res.Header.Get("Content-Type") != "application/zip" || !strings.HasPrefix(archive, "PK") {
-		t.Fatalf("download: %d %s", res.StatusCode, res.Header.Get("Content-Type"))
-	}
-
-	// Lose the file, then restore it from the archive.
-	if err := os.Remove(filepath.Join(e.uploads.Dir, strings.TrimPrefix(cover, uploads.Prefix))); err != nil {
+	if err := zw.Close(); err != nil {
 		t.Fatal(err)
 	}
-	if res, _ := e.do(e.client(), "GET", cover, nil, nil); res.StatusCode != 404 {
-		t.Fatalf("removed upload should 404, got %d", res.StatusCode)
-	}
-	for name, file := range map[string][]byte{"garbage": []byte("not a zip"), "no file": nil} {
-		if res := e.upload(c, "/admin/backup/uploads", nil, file); !strings.Contains(res.Header.Get("Location"), "err=") {
-			t.Errorf("%s import should fail, got %q", name, res.Header.Get("Location"))
-		}
-	}
-	res = e.upload(c, "/admin/backup/uploads", nil, []byte(archive))
-	if loc := res.Header.Get("Location"); !strings.Contains(loc, "ok=") || !strings.Contains(loc, "1+added") {
-		t.Fatalf("import should succeed, got %q", loc)
-	}
-	if res, img := e.do(e.client(), "GET", cover, nil, nil); res.StatusCode != 200 || !bytes.Equal([]byte(img), testPNG(t, 4)) {
-		t.Fatalf("restored upload: %d", res.StatusCode)
-	}
+	return buf.Bytes()
 }

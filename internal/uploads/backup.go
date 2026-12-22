@@ -18,11 +18,10 @@ type ImportStats struct {
 	Added, Existing, Skipped int
 }
 
-// Export writes every stored upload to w as a zip archive of
-// "<sub>/<file>" entries. Images are already compressed, so entries are
-// stored as-is.
-func (s *Store) Export(w io.Writer) error {
-	zw := zip.NewWriter(w)
+// Export adds every stored upload to zw as "<prefix><sub>/<file>"
+// entries. Images are already compressed, so entries are stored as-is. The
+// caller closes zw.
+func (s *Store) Export(zw *zip.Writer, prefix string) error {
 	subs, err := os.ReadDir(s.Dir)
 	if err != nil {
 		return err
@@ -40,15 +39,15 @@ func (s *Store) Export(w io.Writer) error {
 			if !f.Type().IsRegular() || !validRel(rel) || types[path.Ext(rel)] == "" {
 				continue
 			}
-			if err := s.exportFile(zw, rel); err != nil {
+			if err := s.exportFile(zw, prefix, rel); err != nil {
 				return err
 			}
 		}
 	}
-	return zw.Close()
+	return nil
 }
 
-func (s *Store) exportFile(zw *zip.Writer, rel string) error {
+func (s *Store) exportFile(zw *zip.Writer, prefix, rel string) error {
 	f, err := os.Open(filepath.Join(s.Dir, filepath.FromSlash(rel)))
 	if err != nil {
 		if errors.Is(err, fs.ErrNotExist) {
@@ -61,7 +60,7 @@ func (s *Store) exportFile(zw *zip.Writer, rel string) error {
 	if err != nil {
 		return err
 	}
-	hdr := &zip.FileHeader{Name: rel, Method: zip.Store, Modified: fi.ModTime().UTC()}
+	hdr := &zip.FileHeader{Name: prefix + rel, Method: zip.Store, Modified: fi.ModTime().UTC()}
 	hdr.SetMode(0o644)
 	dst, err := zw.CreateHeader(hdr)
 	if err != nil {
@@ -71,17 +70,13 @@ func (s *Store) exportFile(zw *zip.Writer, rel string) error {
 	return err
 }
 
-// Import adds every image in the zip archive at r (as written by Export)
-// to the store. It never overwrites or deletes: files are named by their
-// content, so an existing name already holds the same image. Entries that
-// aren't valid "<sub>/<file>" images are skipped, each checked exactly like
-// an admin upload.
-func (s *Store) Import(r io.ReaderAt, size int64) (ImportStats, error) {
+// Import adds every image under prefix in zr (as written by Export) to the
+// store; entries outside prefix are ignored. It never overwrites or deletes:
+// files are named by their content, so an existing name already holds the
+// same image. Entries that aren't valid "<sub>/<file>" images are skipped,
+// each checked exactly like an admin upload.
+func (s *Store) Import(zr *zip.Reader, prefix string) (ImportStats, error) {
 	var st ImportStats
-	zr, err := zip.NewReader(r, size)
-	if err != nil {
-		return st, ErrInvalid
-	}
 	// Stable order makes the result reproducible.
 	files := slices.Clone(zr.File)
 	slices.SortFunc(files, func(a, b *zip.File) int { return strings.Compare(a.Name, b.Name) })
@@ -89,7 +84,10 @@ func (s *Store) Import(r io.ReaderAt, size int64) (ImportStats, error) {
 		if f.FileInfo().IsDir() {
 			continue
 		}
-		rel := f.Name
+		rel, ok := strings.CutPrefix(f.Name, prefix)
+		if !ok {
+			continue
+		}
 		if !validRel(rel) || types[path.Ext(rel)] == "" || f.UncompressedSize64 > MaxFile {
 			st.Skipped++
 			continue

@@ -60,7 +60,7 @@ Use a different admin password with `make env ADMIN_PASS='something long'`, or h
 | `LOG_LEVEL`           | `info`         | `debug`, `info`, `warn`, `error`             |
 | `GEOIP`               | on             | `off` skips the IP geolocation download      |
 
-Images uploaded from the admin are stored in `UPLOADS_DIR` (`/data/uploads` in Docker, on the same volume as the database). The `.db` download doesn't include them: download them separately as a `.zip` from the admin dashboard, and import that `.zip` there to restore them.
+Images uploaded from the admin are stored in `UPLOADS_DIR` (`/data/uploads` in Docker, on the same volume as the database). The admin's Backup page downloads both as one `.zip` (`portfolio.db` plus `uploads/<sub>/<file>`); importing that `.zip` there restores the database and adds the images. Older `.db` files and images-only `.zip` backups still import.
 
 ## Analytics
 

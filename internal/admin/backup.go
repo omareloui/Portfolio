@@ -1,6 +1,9 @@
 package admin
 
 import (
+	"archive/zip"
+	"bytes"
+	"context"
 	"errors"
 	"fmt"
 	"io"
@@ -8,17 +11,24 @@ import (
 	"net/http"
 	"os"
 	"path/filepath"
+	"strings"
 	"time"
 
 	"github.com/omareloui/portfolio/internal/db"
-	"github.com/omareloui/portfolio/internal/uploads"
 )
 
-// maxImport caps an uploaded database.
-const maxImport = 64 << 20
+// A backup is one zip archive: the database at backupDB and every uploaded
+// image under backupUploads.
+const (
+	backupDB      = "portfolio.db"
+	backupUploads = "uploads/"
+)
 
-// downloadDB streams a consistent snapshot of the whole database.
-func (a *Admin) downloadDB(w http.ResponseWriter, r *http.Request) {
+// maxImport caps an uploaded backup.
+const maxImport = 1 << 30
+
+// downloadBackup streams the database and every uploaded image as one zip.
+func (a *Admin) downloadBackup(w http.ResponseWriter, r *http.Request) {
 	dir, err := os.MkdirTemp("", "portfolio-export-")
 	if err != nil {
 		a.cfg.OnError(w, r, err)
@@ -27,125 +37,59 @@ func (a *Admin) downloadDB(w http.ResponseWriter, r *http.Request) {
 	defer os.RemoveAll(dir)
 
 	// VACUUM INTO refuses to overwrite, so target a fresh path.
-	path := filepath.Join(dir, "export.db")
+	path := filepath.Join(dir, backupDB)
 	if err := a.cfg.DB.Snapshot(r.Context(), path); err != nil {
 		a.cfg.OnError(w, r, err)
 		return
 	}
-	f, err := os.Open(path)
+	snap, err := os.Open(path)
 	if err != nil {
 		a.cfg.OnError(w, r, err)
 		return
 	}
-	defer f.Close()
+	defer snap.Close()
 
-	name := "portfolio-" + time.Now().UTC().Format("20060102T150405Z") + ".db"
+	allowSlowUpload(w)
+	name := "portfolio-" + time.Now().UTC().Format("20060102T150405Z") + ".zip"
 	h := w.Header()
-	h.Set("Content-Type", "application/vnd.sqlite3")
+	h.Set("Content-Type", "application/zip")
 	h.Set("Content-Disposition", `attachment; filename="`+name+`"`)
-	http.ServeContent(w, r, name, time.Time{}, f)
+
+	// Headers are sent with the first byte, so a failure midway can only
+	// cut the archive short; the client sees a corrupt zip.
+	abort := func(err error) {
+		slog.Error("backup export", "err", err)
+		panic(http.ErrAbortHandler)
+	}
+	zw := zip.NewWriter(w)
+	hdr := &zip.FileHeader{Name: backupDB, Method: zip.Deflate, Modified: time.Now().UTC()}
+	hdr.SetMode(0o644)
+	dst, err := zw.CreateHeader(hdr)
+	if err != nil {
+		abort(err)
+	}
+	if _, err := io.Copy(dst, snap); err != nil {
+		abort(err)
+	}
+	if a.cfg.Uploads != nil {
+		if err := a.cfg.Uploads.Export(zw, backupUploads); err != nil {
+			abort(err)
+		}
+	}
+	if err := zw.Close(); err != nil {
+		abort(err)
+	}
 }
 
-// importDB replaces the database with an uploaded one.
-func (a *Admin) importDB(w http.ResponseWriter, r *http.Request) {
+// importBackup restores a backup. It accepts the zip from downloadBackup and,
+// for older backups, a bare database file or an images-only zip. The
+// database (when present) is validated and restored first, then the images
+// are added; images are never overwritten or deleted.
+func (a *Admin) importBackup(w http.ResponseWriter, r *http.Request) {
 	fail := func(msg string) { redirectFlash(w, r, "/admin/backup", "err", msg) }
 
 	allowSlowUpload(w)
 	r.Body = http.MaxBytesReader(w, r.Body, maxImport)
-	if err := r.ParseMultipartForm(8 << 20); err != nil {
-		var tooBig *http.MaxBytesError
-		if errors.As(err, &tooBig) {
-			fail("That file is too big (64 MB max).")
-			return
-		}
-		fail("Upload failed: " + err.Error())
-		return
-	}
-	defer r.MultipartForm.RemoveAll()
-
-	if r.PostForm.Get("confirm") != "yes" {
-		fail("Import not confirmed.")
-		return
-	}
-	file, _, err := r.FormFile("file")
-	if err != nil {
-		fail("Pick a database file to import.")
-		return
-	}
-	defer file.Close()
-
-	tmp, err := os.CreateTemp("", "portfolio-import-*.db")
-	if err != nil {
-		a.cfg.OnError(w, r, err)
-		return
-	}
-	defer os.Remove(tmp.Name())
-	_, err = io.Copy(tmp, file)
-	if cerr := tmp.Close(); err == nil {
-		err = cerr
-	}
-	if err != nil {
-		a.cfg.OnError(w, r, err)
-		return
-	}
-
-	ctx := r.Context()
-	saved, err := a.cfg.DB.Restore(ctx, tmp.Name())
-	if err != nil {
-		if errors.Is(err, db.ErrInvalidImport) {
-			fail("Not imported: " + err.Error() + ".")
-			return
-		}
-		slog.Error("db import", "err", err, "saved", saved)
-		msg := "Import failed: " + err.Error() + "."
-		if saved != "" {
-			msg += " The previous database was saved as " + saved + "."
-		}
-		fail(msg)
-		return
-	}
-	slog.Info("db imported", "saved", saved)
-	a.reload(ctx)
-
-	msg := "Imported."
-	if saved != "" {
-		msg += " The previous database was saved as " + saved + "."
-	}
-	redirectFlash(w, r, "/admin/backup", "ok", msg)
-}
-
-// maxUploadsImport caps an uploaded images archive.
-const maxUploadsImport = 1 << 30
-
-// downloadUploads streams every uploaded image as a zip archive.
-func (a *Admin) downloadUploads(w http.ResponseWriter, r *http.Request) {
-	if a.cfg.Uploads == nil {
-		redirectFlash(w, r, "/admin/backup", "err", "Uploads are not configured on this server.")
-		return
-	}
-	allowSlowUpload(w)
-	name := "portfolio-uploads-" + time.Now().UTC().Format("20060102T150405Z") + ".zip"
-	h := w.Header()
-	h.Set("Content-Type", "application/zip")
-	h.Set("Content-Disposition", `attachment; filename="`+name+`"`)
-	// Headers are sent with the first byte, so a failure midway can only
-	// cut the archive short; the client sees a corrupt zip.
-	if err := a.cfg.Uploads.Export(w); err != nil {
-		slog.Error("uploads export", "err", err)
-		panic(http.ErrAbortHandler)
-	}
-}
-
-// importUploads adds the images in an uploaded archive to the store.
-func (a *Admin) importUploads(w http.ResponseWriter, r *http.Request) {
-	fail := func(msg string) { redirectFlash(w, r, "/admin/backup", "err", msg) }
-	if a.cfg.Uploads == nil {
-		fail("Uploads are not configured on this server.")
-		return
-	}
-
-	allowSlowUpload(w)
-	r.Body = http.MaxBytesReader(w, r.Body, maxUploadsImport)
 	if err := r.ParseMultipartForm(8 << 20); err != nil {
 		var tooBig *http.MaxBytesError
 		if errors.As(err, &tooBig) {
@@ -157,31 +101,131 @@ func (a *Admin) importUploads(w http.ResponseWriter, r *http.Request) {
 	}
 	defer r.MultipartForm.RemoveAll()
 
+	if r.PostForm.Get("confirm") != "yes" {
+		fail("Import not confirmed.")
+		return
+	}
 	file, fh, err := r.FormFile("file")
 	if err != nil {
-		fail("Pick a .zip file to import.")
+		fail("Pick a backup file to import.")
 		return
 	}
 	defer file.Close()
 
-	st, err := a.cfg.Uploads.Import(file, fh.Size)
-	if err != nil {
-		if errors.Is(err, uploads.ErrInvalid) {
-			fail("Not imported: not a zip archive.")
+	var (
+		dbFile io.Reader // database to restore, if any
+		zr     *zip.Reader
+		prefix string // where the images live in zr
+	)
+	head := make([]byte, 16)
+	n, _ := io.ReadFull(file, head)
+	if bytes.Equal(head[:n], []byte("SQLite format 3\x00")) {
+		dbFile = io.NewSectionReader(file, 0, fh.Size)
+	} else {
+		zr, err = zip.NewReader(file, fh.Size)
+		if err != nil {
+			fail("Not imported: not a backup .zip.")
 			return
 		}
+		for _, f := range zr.File {
+			if f.Name == backupDB && dbFile == nil {
+				rc, err := f.Open()
+				if err != nil {
+					fail("Not imported: can't read " + backupDB + " in the archive.")
+					return
+				}
+				defer rc.Close()
+				dbFile = rc
+			}
+			if strings.HasPrefix(f.Name, backupUploads) {
+				prefix = backupUploads
+			}
+		}
+	}
+
+	ctx := r.Context()
+	var msgs []string
+	if dbFile != nil {
+		saved, err := a.restoreDB(ctx, dbFile)
+		if err != nil {
+			if errors.Is(err, db.ErrInvalidImport) {
+				fail("Not imported: " + err.Error() + ".")
+				return
+			}
+			slog.Error("db import", "err", err, "saved", saved)
+			msg := "Import failed: " + err.Error() + "."
+			if saved != "" {
+				msg += " The previous database was saved as " + saved + "."
+			}
+			fail(msg)
+			return
+		}
+		slog.Info("db imported", "saved", saved)
+		a.reload(ctx)
+		msg := "Database restored."
+		if saved != "" {
+			msg += " The previous one was saved as " + saved + "."
+		}
+		msgs = append(msgs, msg)
+	}
+
+	if zr != nil {
+		msg, ok := a.importImages(zr, prefix, dbFile != nil)
+		if !ok {
+			if dbFile != nil {
+				msg = strings.Join(msgs, " ") + " " + msg
+			}
+			fail(msg)
+			return
+		}
+		if msg != "" {
+			msgs = append(msgs, msg)
+		}
+	}
+	redirectFlash(w, r, "/admin/backup", "ok", strings.Join(msgs, " "))
+}
+
+// restoreDB copies src to a temp file and restores the database from it.
+func (a *Admin) restoreDB(ctx context.Context, src io.Reader) (saved string, err error) {
+	tmp, err := os.CreateTemp("", "portfolio-import-*.db")
+	if err != nil {
+		return "", err
+	}
+	defer os.Remove(tmp.Name())
+	_, err = io.Copy(tmp, src)
+	if cerr := tmp.Close(); err == nil {
+		err = cerr
+	}
+	if err != nil {
+		return "", fmt.Errorf("read database: %w", err)
+	}
+	return a.cfg.DB.Restore(ctx, tmp.Name())
+}
+
+// importImages adds the images under prefix in zr. hasDB says the archive
+// also held a database, so finding no images is fine.
+func (a *Admin) importImages(zr *zip.Reader, prefix string, hasDB bool) (msg string, ok bool) {
+	if a.cfg.Uploads == nil {
+		if hasDB {
+			return "", true
+		}
+		return "Uploads are not configured on this server.", false
+	}
+	st, err := a.cfg.Uploads.Import(zr, prefix)
+	if err != nil {
 		slog.Error("uploads import", "err", err, "stats", st)
-		fail(fmt.Sprintf("Import failed after adding %d images: %v.", st.Added, err))
-		return
+		return fmt.Sprintf("Image import failed after adding %d images: %v.", st.Added, err), false
 	}
 	slog.Info("uploads imported", "added", st.Added, "existing", st.Existing, "skipped", st.Skipped)
-	if st.Added+st.Existing == 0 {
-		fail(fmt.Sprintf("No images found in that archive (%d entries skipped).", st.Skipped))
-		return
+	if st.Added+st.Existing == 0 && !hasDB {
+		return fmt.Sprintf("Not imported: no database or images found in that archive (%d entries skipped).", st.Skipped), false
 	}
-	msg := fmt.Sprintf("Imported images: %d added, %d already there.", st.Added, st.Existing)
+	if st.Added+st.Existing+st.Skipped == 0 {
+		return "", true
+	}
+	msg = fmt.Sprintf("Images: %d added, %d already there.", st.Added, st.Existing)
 	if st.Skipped > 0 {
 		msg += fmt.Sprintf(" %d entries skipped (not valid uploads).", st.Skipped)
 	}
-	redirectFlash(w, r, "/admin/backup", "ok", msg)
+	return msg, true
 }

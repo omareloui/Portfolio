@@ -173,25 +173,26 @@ templ Dashboard(c Chrome, counts map[string]int64, snap *Snapshot, msg, kind str
 	}
 }
 
-// Backup downloads and restores the database and the uploaded images.
-templ Backup(c Chrome, hasUploads bool, msg, kind string) {
+// Backup downloads and restores the database and the uploaded images as one
+// archive.
+templ Backup(c Chrome, msg, kind string) {
 	@adminFrame(c, "Backup", "backup", msg, kind, nil) {
 		<section class="admin-section">
-			<h2 class="admin-section__title">Database</h2>
+			<h2 class="admin-section__title">Backup</h2>
 			<div class="admin-form">
 				<div class="field">
 					<label>Download</label>
-					<span class="field__hint">A full copy of the SQLite database: content, settings, guestbook and hearts.</span>
+					<span class="field__hint">One .zip with the whole database (content, settings, guestbook and hearts) and every uploaded image.</span>
 				</div>
 				<div class="admin-form__foot">
-					<a class="btn" href="/admin/backup/download" download>Download .db</a>
+					<a class="btn" href="/admin/backup/download" download>Download backup</a>
 				</div>
 			</div>
 			<form class="admin-form" method="post" action="/admin/backup/import" enctype="multipart/form-data">
 				<div class="field">
 					<label for="f-import">Import</label>
-					@uploadControl("f-import", "file", ".db,.sqlite,.sqlite3,application/vnd.sqlite3", "Choose .db file", false, true)
-					<span class="field__hint">Replaces everything with the uploaded file. The current database is saved next to it first.</span>
+					@uploadControl("f-import", "file", ".zip,application/zip,.db,.sqlite,.sqlite3,application/vnd.sqlite3", "Choose backup file", false, true)
+					<span class="field__hint">Replaces the database with the one in the backup (the current one is saved next to it first) and adds its images. Existing images are kept. Older .db and images-only .zip backups work too.</span>
 				</div>
 				<div class="field field--check">
 					<input id="f-import-confirm" name="confirm" type="checkbox" value="yes" required/>
@@ -202,30 +203,6 @@ templ Backup(c Chrome, hasUploads bool, msg, kind string) {
 				</div>
 			</form>
 		</section>
-		if hasUploads {
-			<section class="admin-section">
-				<h2 class="admin-section__title">Uploaded images</h2>
-				<div class="admin-form">
-					<div class="field">
-						<label>Download</label>
-						<span class="field__hint">Every image uploaded from the admin, as a .zip. The database only stores their paths, so back up both.</span>
-					</div>
-					<div class="admin-form__foot">
-						<a class="btn" href="/admin/backup/uploads" download>Download .zip</a>
-					</div>
-				</div>
-				<form class="admin-form" method="post" action="/admin/backup/uploads" enctype="multipart/form-data">
-					<div class="field">
-						<label for="f-import-uploads">Import</label>
-						@uploadControl("f-import-uploads", "file", ".zip,application/zip", "Choose .zip file", false, true)
-						<span class="field__hint">Adds the images from an uploads backup. Existing images are kept; nothing is overwritten or deleted.</span>
-					</div>
-					<div class="admin-form__foot">
-						<button class="btn btn--primary" type="submit">Import</button>
-					</div>
-				</form>
-			</section>
-		}
 	}
 }
 
