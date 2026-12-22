@@ -993,6 +993,78 @@ func TestAdminImageUploads(t *testing.T) {
 	}
 }
 
+func TestAdminImageLibrary(t *testing.T) {
+	e := newEnv(t, "")
+	c := e.client()
+	e.do(c, "POST", "/admin/login", url.Values{"password": {testPassword}}, nil)
+
+	if _, page := e.do(c, "GET", "/admin/projects/1", nil, nil); strings.Contains(page, "data-library") {
+		t.Error("no library without uploaded images")
+	}
+	// Upload two shelf covers to pick from elsewhere.
+	shelf := map[string]string{"pos": "1", "kind": "book", "title": "Dune", "cover": ""}
+	e.multipart(c, "/admin/shelf/new", shelf, map[string][][]byte{"upload-cover": {testPNG(t, 4)}})
+	var a string
+	e.db.R.QueryRow(`SELECT cover FROM favorites WHERE title = 'Dune'`).Scan(&a)
+	shelf["title"] = "Emma"
+	e.multipart(c, "/admin/shelf/new", shelf, map[string][][]byte{"upload-cover": {testPNG(t, 5)}})
+	var b string
+	e.db.R.QueryRow(`SELECT cover FROM favorites WHERE title = 'Emma'`).Scan(&b)
+	if !strings.HasPrefix(a, uploads.Prefix) || !strings.HasPrefix(b, uploads.Prefix) || a == b {
+		t.Fatalf("covers = %q, %q", a, b)
+	}
+
+	_, page := e.do(c, "GET", "/admin/projects/1", nil, nil)
+	if !strings.Contains(page, "data-library") || !strings.Contains(page, `name="pick-images" value="`+a+`"`) {
+		t.Fatal("project form should list uploaded images to pick")
+	}
+	if _, page := e.do(c, "GET", "/admin/settings", nil, nil); !strings.Contains(page, `name="pick-tinker_images"`) {
+		t.Error("settings form should have the library too")
+	}
+
+	images := func() string {
+		var v string
+		e.db.R.QueryRow(`SELECT images FROM projects WHERE id = 1`).Scan(&v)
+		return v
+	}
+	// Picks append, skip duplicates and anything that isn't a stored image.
+	form := url.Values{
+		"pos": {"1"}, "title": {"Alsun"}, "tone": {"#e8643c"},
+		"images":      {"/images/projects/alsun/01.webp\n" + a},
+		"pick-images": {a, b, b, "/uploads/../secret.png", "/uploads/shelf/missing.png", "/images/me.webp"},
+	}
+	if res, _ := e.do(c, "POST", "/admin/projects/1", form, nil); !strings.Contains(res.Header.Get("Location"), "ok=") {
+		t.Fatalf("pick save: %d %q", res.StatusCode, res.Header.Get("Location"))
+	}
+	if got, want := images(), "/images/projects/alsun/01.webp\n"+a+"\n"+b; got != want {
+		t.Errorf("images = %q, want %q", got, want)
+	}
+
+	// Single image: a pick replaces it; an upload beats a pick; empty keeps it.
+	cover := func() string {
+		var v string
+		e.db.R.QueryRow(`SELECT cover FROM favorites WHERE title = 'Dune'`).Scan(&v)
+		return v
+	}
+	var id string
+	e.db.R.QueryRow(`SELECT id FROM favorites WHERE title = 'Dune'`).Scan(&id)
+	dune := url.Values{"pos": {"1"}, "kind": {"book"}, "title": {"Dune"}, "cover": {a}, "pick-cover": {b}}
+	e.do(c, "POST", "/admin/shelf/"+id, dune, nil)
+	if got := cover(); got != b {
+		t.Errorf("picked cover = %q, want %q", got, b)
+	}
+	dune.Set("pick-cover", "")
+	e.do(c, "POST", "/admin/shelf/"+id, dune, nil)
+	if got := cover(); got != a {
+		t.Errorf("no pick should keep the typed cover, got %q", got)
+	}
+	fields := map[string]string{"pos": "1", "kind": "book", "title": "Dune", "cover": a, "pick-cover": b}
+	e.multipart(c, "/admin/shelf/"+id, fields, map[string][][]byte{"upload-cover": {testPNG(t, 6)}})
+	if got := cover(); got == a || got == b || !strings.HasPrefix(got, "/uploads/shelf/") {
+		t.Errorf("an upload should beat a pick, got %q", got)
+	}
+}
+
 func TestAdminBackup(t *testing.T) {
 	e := newEnv(t, "")
 	c := e.client()

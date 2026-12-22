@@ -320,7 +320,7 @@ func (a *Admin) editPage(w http.ResponseWriter, r *http.Request) {
 		title = "Edit " + strings.ToLower(res.Title)
 	}
 	a.page(w, r, http.StatusOK, title, func() error {
-		return Edit(a.chrome(title), res, row, msg, kind).Render(r.Context(), w)
+		return Edit(a.chrome(title), res, row, msg, kind).Render(a.withLibrary(r, res.Fields), w)
 	})
 }
 
@@ -494,7 +494,7 @@ func (a *Admin) save(w http.ResponseWriter, r *http.Request) {
 			row.Vals[c] = r.PostForm.Get(c)
 		}
 		a.page(w, r, http.StatusUnprocessableEntity, res.Title, func() error {
-			return Edit(a.chrome(res.Title), res, row, msg, "error").Render(r.Context(), w)
+			return Edit(a.chrome(res.Title), res, row, msg, "error").Render(a.withLibrary(r, res.Fields), w)
 		})
 	}
 
@@ -741,7 +741,7 @@ func (a *Admin) settingsPage(w http.ResponseWriter, r *http.Request) {
 	}
 	msg, kind := flash(r)
 	a.page(w, r, http.StatusOK, "Settings", func() error {
-		return Settings(a.chrome("Settings"), vals, resume, msg, kind).Render(r.Context(), w)
+		return Settings(a.chrome("Settings"), vals, resume, msg, kind).Render(a.withLibrary(r, SettingKeys), w)
 	})
 }
 

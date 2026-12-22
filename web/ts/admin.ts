@@ -1,6 +1,7 @@
 // Admin-only enhancements, loaded by the admin pages alone. Every form works
 // without this script; it only lists the files picked in an upload control
-// (with image previews) and lets files be dropped onto it.
+// (with image previews), lets files be dropped onto it, and adds a filter to
+// the library of uploaded images.
 
 const fmtSize = (n: number): string =>
   n < 1024 ? `${n} B` : n < 1024 * 1024 ? `${(n / 1024).toFixed(0)} KB` : `${(n / 1024 / 1024).toFixed(1)} MB`;
@@ -96,6 +97,48 @@ function initUpload(root: HTMLElement): void {
 }
 
 document.querySelectorAll<HTMLElement>("[data-upload]").forEach(initUpload);
+
+// The library of uploaded images works as plain checkboxes / radios; this
+// adds a filter box and a count of what is picked.
+function initLibrary(root: HTMLDetailsElement): void {
+  const count = root.querySelector<HTMLElement>("[data-library-count]");
+  const filter = root.querySelector<HTMLInputElement>("[data-library-filter]");
+  const items = Array.from(root.querySelectorAll<HTMLElement>("[data-library-item]"));
+  const folders = Array.from(root.querySelectorAll<HTMLElement>("[data-library-folder]"));
+  const total = count?.textContent ?? "";
+
+  const sync = (): void => {
+    const n = root.querySelectorAll("[data-library-item] input:checked").length;
+    if (count) count.textContent = n > 0 ? `${total} · ${n} picked` : total;
+  };
+  // A single-image field takes one pick: ticking one clears the others.
+  if (root.hasAttribute("data-library-single")) {
+    root.addEventListener("change", (e) => {
+      const box = e.target as HTMLInputElement;
+      if (!box.checked) return;
+      root.querySelectorAll<HTMLInputElement>("[data-library-item] input:checked").forEach((b) => {
+        if (b !== box) b.checked = false;
+      });
+    });
+  }
+  root.addEventListener("change", sync);
+  sync(); // a back/forward visit can restore checked boxes
+
+  if (filter) {
+    filter.hidden = false;
+    filter.addEventListener("input", () => {
+      const q = filter.value.trim().toLowerCase();
+      for (const it of items) it.hidden = q !== "" && !(it.dataset.libraryItem ?? "").toLowerCase().includes(q);
+      for (const f of folders) f.hidden = !f.querySelector("[data-library-item]:not([hidden])");
+    });
+    // Enter in the filter would submit the whole form.
+    filter.addEventListener("keydown", (e) => {
+      if (e.key === "Enter") e.preventDefault();
+    });
+  }
+}
+
+document.querySelectorAll<HTMLDetailsElement>("[data-library]").forEach(initLibrary);
 
 // A file dropped beside an upload control would make the browser open it and
 // lose the form; swallow those drops.

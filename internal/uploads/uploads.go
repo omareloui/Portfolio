@@ -20,7 +20,9 @@ import (
 	"path"
 	"path/filepath"
 	"regexp"
+	"slices"
 	"strings"
+	"time"
 )
 
 // MaxFile caps a single uploaded image.
@@ -79,6 +81,68 @@ func (s *Store) Remove(url string) error {
 		return fmt.Errorf("uploads: not an upload: %q", url)
 	}
 	return os.Remove(filepath.Join(s.Dir, filepath.FromSlash(rel)))
+}
+
+// Folder is one sub-directory of stored images.
+type Folder struct {
+	Name string
+	URLs []string // newest first
+}
+
+// List returns every stored image, grouped by sub-directory (sorted by
+// name). Temp files, hidden files and anything that isn't a served image
+// type are skipped.
+func (s *Store) List() ([]Folder, error) {
+	dirs, err := os.ReadDir(s.Dir)
+	if err != nil {
+		return nil, err
+	}
+	var out []Folder
+	for _, d := range dirs {
+		if !d.IsDir() || !subRe.MatchString(d.Name()) {
+			continue
+		}
+		ents, err := os.ReadDir(filepath.Join(s.Dir, d.Name()))
+		if err != nil {
+			return nil, err
+		}
+		type file struct {
+			url string
+			mod time.Time
+		}
+		var files []file
+		for _, e := range ents {
+			rel := d.Name() + "/" + e.Name()
+			if !e.Type().IsRegular() || types[path.Ext(rel)] == "" || !validRel(rel) {
+				continue
+			}
+			info, err := e.Info()
+			if err != nil {
+				continue // removed meanwhile
+			}
+			files = append(files, file{Prefix + rel, info.ModTime()})
+		}
+		if len(files) == 0 {
+			continue
+		}
+		slices.SortStableFunc(files, func(a, b file) int { return b.mod.Compare(a.mod) })
+		f := Folder{Name: d.Name()}
+		for _, x := range files {
+			f.URLs = append(f.URLs, x.url)
+		}
+		out = append(out, f)
+	}
+	return out, nil
+}
+
+// Has reports whether url names a stored image.
+func (s *Store) Has(url string) bool {
+	rel, ok := strings.CutPrefix(url, Prefix)
+	if !ok || types[path.Ext(rel)] == "" || !validRel(rel) {
+		return false
+	}
+	fi, err := os.Stat(filepath.Join(s.Dir, filepath.FromSlash(rel)))
+	return err == nil && fi.Mode().IsRegular()
 }
 
 func (s *Store) save(sub, name string, r io.Reader) (url string, created bool, err error) {

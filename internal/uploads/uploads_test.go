@@ -193,3 +193,52 @@ func readZip(t *testing.T, b []byte) *zip.Reader {
 	}
 	return zr
 }
+
+func TestListAndHas(t *testing.T) {
+	s, err := New(t.TempDir())
+	if err != nil {
+		t.Fatal(err)
+	}
+	a, _, err := s.save("projects", "a.png", bytes.NewReader(pngBytes(t, 1)))
+	if err != nil {
+		t.Fatal(err)
+	}
+	b, _, err := s.save("shelf", "b.png", bytes.NewReader(pngBytes(t, 2)))
+	if err != nil {
+		t.Fatal(err)
+	}
+	// Noise that must not be listed.
+	for _, name := range []string{"projects/.upload-123", "projects/notes.txt", "Bad Dir/x.png"} {
+		p := filepath.Join(s.Dir, filepath.FromSlash(name))
+		if err := os.MkdirAll(filepath.Dir(p), 0o755); err != nil {
+			t.Fatal(err)
+		}
+		if err := os.WriteFile(p, []byte("x"), 0o644); err != nil {
+			t.Fatal(err)
+		}
+	}
+
+	got, err := s.List()
+	if err != nil {
+		t.Fatal(err)
+	}
+	if len(got) != 2 || got[0].Name != "projects" || got[1].Name != "shelf" ||
+		len(got[0].URLs) != 1 || got[0].URLs[0] != a || len(got[1].URLs) != 1 || got[1].URLs[0] != b {
+		t.Fatalf("List = %+v", got)
+	}
+
+	for url, want := range map[string]bool{
+		a:                                true,
+		b:                                true,
+		"/uploads/projects/missing.png":  false,
+		"/uploads/projects/notes.txt":    false,
+		"/uploads/projects/.upload-123":  false,
+		"/uploads/../" + a[len(Prefix):]: false,
+		"/images/me.webp":                false,
+		"":                               false,
+	} {
+		if s.Has(url) != want {
+			t.Errorf("Has(%q) = %v, want %v", url, !want, want)
+		}
+	}
+}

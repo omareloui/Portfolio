@@ -3,6 +3,8 @@ package admin
 import (
 	"fmt"
 	"net/url"
+	"path"
+	"slices"
 	"strconv"
 	"strings"
 	"time"
@@ -10,6 +12,7 @@ import (
 	"github.com/omareloui/portfolio/internal/content"
 	"github.com/omareloui/portfolio/internal/db"
 	"github.com/omareloui/portfolio/internal/i18n"
+	"github.com/omareloui/portfolio/internal/uploads"
 )
 
 // imageAccept matches what internal/uploads accepts.
@@ -660,10 +663,12 @@ templ input(f Field, name, v string, opt bool, l i18n.Lang) {
 			<textarea id={ "f-" + name } name={ name } rows="4" required?={ !opt } dir="ltr">{ v }</textarea>
 			@thumbs(content.Lines(v))
 			@uploadControl("f-"+f.uploadName(), f.uploadName(), imageAccept, "Upload images", true, false)
+			@library(f, libraryFrom(ctx), v)
 		case Image:
 			<input id={ "f-" + name } name={ name } type="text" required?={ !opt } dir="ltr" value={ v }/>
 			@thumbs(content.Lines(v))
 			@uploadControl("f-"+f.uploadName(), f.uploadName(), imageAccept, "Upload image", false, false)
+			@library(f, libraryFrom(ctx), v)
 		case Int:
 			<input id={ "f-" + name } name={ name } type="number" required value={ v }/>
 		case Color:
@@ -722,6 +727,63 @@ templ uploadControl(id, name, accept, label string, multiple, required bool) {
 		</span>
 		<ul class="upload__files" data-upload-files hidden></ul>
 	</div>
+}
+
+// library lets an image field pick images already uploaded: ticked ones are
+// added to an Images list on save, or replace an Image (nothing ticked keeps
+// it; the admin script keeps a single tick, else the last one wins).
+// The field's own folder comes first. Images the field already has are shown
+// but can't be picked again. Thumbnails load only once it is opened.
+templ library(f Field, lib []uploads.Folder, cur string) {
+	if len(lib) > 0 {
+		{{ inUse := content.Lines(cur) }}
+		<details class="library" data-library data-library-single?={ f.Kind == Image }>
+			<summary class="library__summary">
+				Choose from uploaded images
+				<span class="library__count" data-library-count>({ strconv.Itoa(libraryCount(lib)) })</span>
+			</summary>
+			<div class="library__body">
+				<input class="library__filter" type="search" placeholder="Filter by folder or name" aria-label="Filter images" data-library-filter hidden/>
+				for _, dir := range libraryFolders(lib, f.Upload) {
+					<fieldset class="library__folder" data-library-folder={ dir.Name }>
+						<legend>{ dir.Name }/ <span>({ strconv.Itoa(len(dir.URLs)) })</span></legend>
+						<div class="library__grid">
+							for _, u := range dir.URLs {
+								<label class="library__item px" title={ u } data-library-item={ u } data-in-use?={ slices.Contains(inUse, u) }>
+									<input type="checkbox" name={ f.pickName() } value={ u } disabled?={ slices.Contains(inUse, u) }/>
+									<img src={ u } alt={ path.Base(u) } loading="lazy" decoding="async"/>
+								</label>
+							}
+						</div>
+					</fieldset>
+				}
+			</div>
+		</details>
+	}
+}
+
+// libraryFolders puts the folder named own first, keeping the rest in order.
+func libraryFolders(lib []uploads.Folder, own string) []uploads.Folder {
+	out := make([]uploads.Folder, 0, len(lib))
+	for _, d := range lib {
+		if d.Name == own {
+			out = append(out, d)
+		}
+	}
+	for _, d := range lib {
+		if d.Name != own {
+			out = append(out, d)
+		}
+	}
+	return out
+}
+
+func libraryCount(lib []uploads.Folder) int {
+	n := 0
+	for _, d := range lib {
+		n += len(d.URLs)
+	}
+	return n
 }
 
 // Analytics is the first-party traffic report.

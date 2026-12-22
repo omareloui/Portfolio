@@ -736,6 +736,150 @@
   }
 }
 
+/* Library: images already uploaded, picked with a checkbox / radio per
+   thumbnail. Closed by default so its thumbnails don't load. */
+.library {
+  border: 1px dashed var(--line-strong);
+
+  &[open] > .library__summary {
+    border-block-end: 1px dashed var(--line-strong);
+  }
+}
+
+.library__summary {
+  padding: 0.6rem;
+  cursor: pointer;
+  font: 400 0.75rem/1.2 var(--font-pixel);
+  color: var(--text);
+
+  &:hover {
+    color: var(--accent);
+  }
+}
+
+.library__count {
+  color: var(--text-faint);
+}
+
+.library__body {
+  display: grid;
+  gap: 0.75rem;
+  max-height: 26rem;
+  overflow-y: auto;
+  padding: 0.6rem;
+}
+
+.library__folder {
+  margin: 0;
+  padding: 0;
+  border: 0;
+  min-width: 0;
+
+  &[hidden] {
+    display: none;
+  }
+
+  legend {
+    padding: 0 0 0.4rem;
+    font: 400 0.72rem/1 var(--font-pixel);
+    color: var(--text-muted);
+
+    span {
+      color: var(--text-faint);
+    }
+  }
+}
+
+.library__grid {
+  display: grid;
+  grid-template-columns: repeat(auto-fill, minmax(4.5rem, 1fr));
+  gap: 0.5rem;
+}
+
+.library__item {
+  --pc: 3px;
+  position: relative;
+  aspect-ratio: 1;
+  background: var(--card-2);
+  cursor: pointer;
+  outline: 2px solid transparent;
+  outline-offset: -2px;
+  transition: outline-color var(--hover-ms) var(--ease);
+
+  &[hidden] {
+    display: none;
+  }
+
+  img {
+    display: block;
+    width: 100%;
+    height: 100%;
+    object-fit: cover;
+    transition: opacity var(--hover-ms) var(--ease);
+  }
+
+  /* The input stays focusable but out of sight; the outline shows its state. */
+  input {
+    position: absolute;
+    inset: 0;
+    margin: 0;
+    opacity: 0;
+    cursor: inherit;
+  }
+
+  &:hover img {
+    opacity: 0.8;
+  }
+
+  &:has(input:checked) {
+    outline-color: var(--accent);
+  }
+
+  &:has(input:checked)::after {
+    content: "✓";
+    position: absolute;
+    inset-block-start: 0.2rem;
+    inset-inline-end: 0.2rem;
+    padding: 0.1rem 0.3rem;
+    font: 400 0.7rem/1 var(--font-pixel);
+    color: var(--bg);
+    background: var(--accent);
+    pointer-events: none;
+  }
+
+  &:has(input:focus-visible) {
+    outline: 2px solid var(--accent);
+    outline-offset: 2px;
+  }
+
+  &[data-in-use] {
+    cursor: default;
+
+    img {
+      opacity: 0.35;
+    }
+
+    &::after {
+      content: "in use";
+      position: absolute;
+      inset-inline: 0;
+      inset-block-end: 0.2rem;
+      text-align: center;
+      font: 400 0.65rem/1 var(--font-pixel);
+      color: var(--text);
+      pointer-events: none;
+    }
+  }
+}
+
+.library__filter {
+  width: 100%;
+
+  &[hidden] {
+    display: none;
+  }
+}
+
 /* Analytics */
 .admin-card--stats {
   text-decoration: none;

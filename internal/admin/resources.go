@@ -44,6 +44,10 @@ type Field struct {
 // uploadName is the form name of the file input for an Images / Image field.
 func (f Field) uploadName() string { return "upload-" + f.Col }
 
+// pickName is the form name of the images picked from the library for an
+// Images / Image field.
+func (f Field) pickName() string { return "pick-" + f.Col }
+
 // cols is the field's columns: just Col, or Col plus one per translation.
 func (f Field) cols() []string {
 	if !f.I18n {
