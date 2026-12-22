@@ -71,6 +71,8 @@ func New(cfg Config) *Admin {
 	m.HandleFunc("POST /admin/backup/saved/{name}/restore", a.authed(a.restoreSaved))
 	m.HandleFunc("POST /admin/backup/saved/{name}/delete", a.authed(a.removeSaved))
 	m.HandleFunc("GET /admin/{res}", a.authed(a.list))
+	m.HandleFunc("POST /admin/{res}/order", a.authed(a.reorder))
+	m.HandleFunc("POST /admin/{res}/{id}/toggle", a.authed(a.toggle))
 	m.HandleFunc("GET /admin/{res}/new", a.authed(a.editPage))
 	m.HandleFunc("POST /admin/{res}/new", a.authed(a.save))
 	m.HandleFunc("GET /admin/{res}/{id}", a.authed(a.editPage))
@@ -586,6 +588,130 @@ func (a *Admin) remove(w http.ResponseWriter, r *http.Request) {
 	}
 	a.reload(r.Context())
 	redirectFlash(w, r, "/admin/"+res.Slug, "ok", "Deleted.")
+}
+
+// wantsJSON reports whether the request came from the admin script, which
+// asks for JSON and updates the page in place instead of following a redirect.
+func wantsJSON(r *http.Request) bool {
+	return strings.Contains(r.Header.Get("Accept"), "application/json")
+}
+
+// reorder sets pos to 1..n for the posted ids, in the order posted. Rows of a
+// scoped resource (see SortScope) must all share the same scope value.
+func (a *Admin) reorder(w http.ResponseWriter, r *http.Request) {
+	res := a.resource(w, r)
+	if res == nil {
+		return
+	}
+	if !res.Ordered {
+		http.NotFound(w, r)
+		return
+	}
+	fail := func(status int, msg string) {
+		if wantsJSON(r) {
+			http.Error(w, msg, status)
+			return
+		}
+		redirectFlash(w, r, "/admin/"+res.Slug, "err", msg)
+	}
+	r.Body = http.MaxBytesReader(w, r.Body, 32<<10)
+	if err := r.ParseForm(); err != nil {
+		http.Error(w, "bad form", http.StatusBadRequest)
+		return
+	}
+	raw := r.PostForm["id"]
+	if len(raw) == 0 {
+		fail(http.StatusBadRequest, "Nothing to reorder.")
+		return
+	}
+	ids := make([]any, 0, len(raw))
+	seen := make(map[string]bool, len(raw))
+	for _, s := range raw {
+		id, ok := res.pkArg(s)
+		if !ok || seen[s] {
+			fail(http.StatusBadRequest, "Bad row list.")
+			return
+		}
+		seen[s] = true
+		ids = append(ids, id)
+	}
+	ctx := r.Context()
+	tx, err := a.cfg.DB.W.BeginTx(ctx, nil)
+	if err != nil {
+		a.cfg.OnError(w, r, err)
+		return
+	}
+	defer tx.Rollback()
+	if res.SortScope != "" {
+		ph := strings.TrimSuffix(strings.Repeat("?, ", len(ids)), ", ")
+		var n int
+		if err := tx.QueryRowContext(ctx, "SELECT count(DISTINCT "+res.SortScope+") FROM "+res.Table+" WHERE "+res.pk()+" IN ("+ph+")", ids...).Scan(&n); err != nil {
+			a.cfg.OnError(w, r, err)
+			return
+		}
+		if n > 1 {
+			fail(http.StatusBadRequest, "Rows can only be reordered within the same "+res.SortScope+".")
+			return
+		}
+	}
+	for i, id := range ids {
+		result, err := tx.ExecContext(ctx, "UPDATE "+res.Table+" SET pos = ? WHERE "+res.pk()+" = ?", i+1, id)
+		if err != nil {
+			a.cfg.OnError(w, r, err)
+			return
+		}
+		if n, _ := result.RowsAffected(); n == 0 {
+			fail(http.StatusNotFound, "A row no longer exists; reload the page.")
+			return
+		}
+	}
+	if err := tx.Commit(); err != nil {
+		a.cfg.OnError(w, r, err)
+		return
+	}
+	a.reload(ctx)
+	if wantsJSON(r) {
+		w.WriteHeader(http.StatusNoContent)
+		return
+	}
+	redirectFlash(w, r, "/admin/"+res.Slug, "ok", "Order saved.")
+}
+
+// toggle flips a row's show/hide flag.
+func (a *Admin) toggle(w http.ResponseWriter, r *http.Request) {
+	res := a.resource(w, r)
+	if res == nil {
+		return
+	}
+	f := res.visibilityField()
+	id, ok := res.pkArg(r.PathValue("id"))
+	if f == nil || !ok {
+		http.NotFound(w, r)
+		return
+	}
+	ctx := r.Context()
+	var v int64
+	err := a.cfg.DB.W.QueryRowContext(ctx, "UPDATE "+res.Table+" SET "+f.Col+" = 1 - "+f.Col+" WHERE "+res.pk()+" = ? RETURNING "+f.Col, id).Scan(&v)
+	if errors.Is(err, sql.ErrNoRows) {
+		http.NotFound(w, r)
+		return
+	}
+	if err != nil {
+		a.cfg.OnError(w, r, err)
+		return
+	}
+	a.reload(ctx)
+	shown := (v == 1) == (f.Col == "visible")
+	if wantsJSON(r) {
+		w.Header().Set("Content-Type", "application/json")
+		fmt.Fprintf(w, `{"shown":%t}`, shown)
+		return
+	}
+	msg := "Hidden."
+	if shown {
+		msg = "Shown."
+	}
+	redirectFlash(w, r, "/admin/"+res.Slug+"#row-"+r.PathValue("id"), "ok", msg)
 }
 
 // settingVals reads every setting into form values, translations included.

@@ -57,17 +57,20 @@ func (f Field) cols() []string {
 }
 
 type Resource struct {
-	Slug     string
-	Title    string
-	Page     string // public page it belongs to, for the admin menu (see Pages)
-	Table    string
-	PK       string // primary key column (default "id", an integer)
-	Fields   []Field
-	List     []string // columns shown in the list view
-	Ordered  bool     // has a `pos` column
-	NoCreate bool
-	NoDelete bool
-	OrderBy  string
+	Slug    string
+	Title   string
+	Page    string // public page it belongs to, for the admin menu (see Pages)
+	Table   string
+	PK      string // primary key column (default "id", an integer)
+	Fields  []Field
+	List    []string // columns shown in the list view
+	Ordered bool     // has a `pos` column
+	// SortScope is the column rows are ordered within (e.g. shelf orders
+	// each kind on its own); "" orders the whole table as one list.
+	SortScope string
+	NoCreate  bool
+	NoDelete  bool
+	OrderBy   string
 	// Describe returns extra help for a row's edit page (optional).
 	Describe func(id string) string
 	// Group splits the list view into pages and sections (optional).
@@ -143,6 +146,26 @@ func (r *Resource) missing(row Row) []i18n.Lang {
 		}
 	}
 	return out
+}
+
+// visibilityField is the row's show/hide flag: a `hidden` or (inverted)
+// `visible` Bool column, or nil when rows can't be hidden.
+func (r *Resource) visibilityField() *Field {
+	for i := range r.Fields {
+		if f := &r.Fields[i]; f.Kind == Bool && (f.Col == "hidden" || f.Col == "visible") {
+			return f
+		}
+	}
+	return nil
+}
+
+// shown reports whether row is shown on the site by its show/hide flag.
+func (r *Resource) shown(row Row) bool {
+	f := r.visibilityField()
+	if f == nil {
+		return true
+	}
+	return (row.Vals[f.Col] == "1") == (f.Col == "visible")
 }
 
 func (r *Resource) field(col string) *Field {
@@ -251,7 +274,7 @@ var Resources = []*Resource{
 		},
 	},
 	{
-		Slug: "shelf", Page: "Personal", Title: "Shelf", Table: "favorites", Ordered: true, OrderBy: "kind, pos, id",
+		Slug: "shelf", Page: "Personal", Title: "Shelf", Table: "favorites", Ordered: true, SortScope: "kind", OrderBy: "kind, pos, id",
 		List: []string{"kind", "pos", "title", "creator", "hidden"},
 		Fields: []Field{
 			{Col: "kind", Label: "Kind", Kind: Select, Options: []string{"movie", "game", "book"}},

@@ -1215,3 +1215,125 @@ func zipOf(t *testing.T, files map[string][]byte) []byte {
 	}
 	return buf.Bytes()
 }
+
+func TestAdminReorderAndToggle(t *testing.T) {
+	e := newEnv(t, "")
+	c := e.client()
+	ctx := context.Background()
+	jsonHdr := map[string]string{"Accept": "application/json"}
+
+	// Logged out, both bounce to the login page.
+	if res, _ := e.do(c, "POST", "/admin/routine/order", url.Values{"id": {"2", "1"}}, nil); res.Header.Get("Location") != "/admin/login" {
+		t.Fatal("unauthenticated reorder should redirect to login")
+	}
+	if res, _ := e.do(c, "POST", "/admin/projects/1/toggle", nil, nil); res.Header.Get("Location") != "/admin/login" {
+		t.Fatal("unauthenticated toggle should redirect to login")
+	}
+	e.do(c, "POST", "/admin/login", url.Values{"password": {testPassword}}, nil)
+
+	pos := func(table string) map[int64]int64 {
+		t.Helper()
+		rows, err := e.db.R.QueryContext(ctx, "SELECT id, pos FROM "+table)
+		if err != nil {
+			t.Fatal(err)
+		}
+		defer rows.Close()
+		m := map[int64]int64{}
+		for rows.Next() {
+			var id, p int64
+			if err := rows.Scan(&id, &p); err != nil {
+				t.Fatal(err)
+			}
+			m[id] = p
+		}
+		return m
+	}
+
+	// Reverse the routine: the JS asks for JSON and gets 204.
+	ids := []string{"6", "5", "4", "3", "2", "1"}
+	if res, _ := e.do(c, "POST", "/admin/routine/order", url.Values{"id": ids}, jsonHdr); res.StatusCode != http.StatusNoContent {
+		t.Fatalf("reorder: %d", res.StatusCode)
+	}
+	if p := pos("routine"); p[6] != 1 || p[1] != 6 {
+		t.Errorf("routine not reversed: %v", p)
+	}
+	if _, page := e.do(c, "GET", "/personal", nil, nil); strings.Index(page, "Sleep (aspirationally)") > strings.Index(page, "Coffee, no screens") {
+		t.Error("public page should follow the new order")
+	}
+
+	// An unknown id rolls the whole thing back.
+	before := pos("routine")
+	if res, _ := e.do(c, "POST", "/admin/routine/order", url.Values{"id": {"1", "2", "999"}}, jsonHdr); res.StatusCode != http.StatusNotFound {
+		t.Errorf("unknown id: %d", res.StatusCode)
+	}
+	if after := pos("routine"); after[1] != before[1] || after[2] != before[2] {
+		t.Errorf("failed reorder changed positions: %v -> %v", before, after)
+	}
+	if res, _ := e.do(c, "POST", "/admin/routine/order", url.Values{"id": {"1", "1"}}, jsonHdr); res.StatusCode != http.StatusBadRequest {
+		t.Errorf("duplicate id: %d", res.StatusCode)
+	}
+	// Without JS it's a redirect with a flash.
+	if res, _ := e.do(c, "POST", "/admin/routine/order", url.Values{"id": ids}, nil); !strings.Contains(res.Header.Get("Location"), "ok=") {
+		t.Errorf("form reorder: %s", res.Header.Get("Location"))
+	}
+	// Site text has no order.
+	if res, _ := e.do(c, "POST", "/admin/ui/order", url.Values{"id": {"x"}}, jsonHdr); res.StatusCode != http.StatusNotFound {
+		t.Errorf("ui reorder: %d", res.StatusCode)
+	}
+
+	// The shelf orders each kind on its own.
+	var movie, book int64
+	if err := e.db.W.QueryRowContext(ctx, "INSERT INTO favorites (kind, pos, title) VALUES ('movie', 1, 'M') RETURNING id").Scan(&movie); err != nil {
+		t.Fatal(err)
+	}
+	if err := e.db.W.QueryRowContext(ctx, "INSERT INTO favorites (kind, pos, title) VALUES ('book', 1, 'B') RETURNING id").Scan(&book); err != nil {
+		t.Fatal(err)
+	}
+	mixed := url.Values{"id": {strconv.FormatInt(movie, 10), strconv.FormatInt(book, 10)}}
+	if res, _ := e.do(c, "POST", "/admin/shelf/order", mixed, jsonHdr); res.StatusCode != http.StatusBadRequest {
+		t.Errorf("mixed kinds: %d", res.StatusCode)
+	}
+	if res, _ := e.do(c, "POST", "/admin/shelf/order", url.Values{"id": {strconv.FormatInt(book, 10)}}, jsonHdr); res.StatusCode != http.StatusNoContent {
+		t.Errorf("one kind: %d", res.StatusCode)
+	}
+
+	// Toggling flips the flag and says which way it went.
+	flag := func(q string) int64 {
+		t.Helper()
+		var v int64
+		if err := e.db.R.QueryRowContext(ctx, q).Scan(&v); err != nil {
+			t.Fatal(err)
+		}
+		return v
+	}
+	if res, body := e.do(c, "POST", "/admin/projects/1/toggle", nil, jsonHdr); res.StatusCode != 200 || body != `{"shown":false}` {
+		t.Errorf("hide project: %d %s", res.StatusCode, body)
+	}
+	if flag("SELECT hidden FROM projects WHERE id = 1") != 1 {
+		t.Error("project not hidden")
+	}
+	if res, _ := e.do(c, "POST", "/admin/projects/1/toggle", nil, nil); res.Header.Get("Location") != "/admin/projects?ok=Shown.#row-1" {
+		t.Errorf("form toggle: %s", res.Header.Get("Location"))
+	}
+	if flag("SELECT hidden FROM projects WHERE id = 1") != 0 {
+		t.Error("project not shown again")
+	}
+	// Tech groups store the inverse.
+	if _, body := e.do(c, "POST", "/admin/tech/1/toggle", nil, jsonHdr); body != `{"shown":false}` || flag("SELECT visible FROM tech_groups WHERE id = 1") != 0 {
+		t.Errorf("hide tech group: %s", body)
+	}
+	if _, body := e.do(c, "POST", "/admin/guestbook/1/toggle", nil, jsonHdr); body != `{"shown":false}` {
+		t.Errorf("hide note: %s", body)
+	}
+	if res, _ := e.do(c, "POST", "/admin/ui/work.heading/toggle", nil, jsonHdr); res.StatusCode != http.StatusNotFound {
+		t.Errorf("ui toggle: %d", res.StatusCode)
+	}
+	if res, _ := e.do(c, "POST", "/admin/projects/999/toggle", nil, jsonHdr); res.StatusCode != http.StatusNotFound {
+		t.Errorf("missing row toggle: %d", res.StatusCode)
+	}
+
+	// The list renders the handle and the toggle.
+	if _, list := e.do(c, "GET", "/admin/projects", nil, nil); !strings.Contains(list, "data-drag-handle") || !strings.Contains(list, `action="/admin/projects/1/toggle"`) {
+		t.Error("list missing drag handle or toggle")
+	}
+}

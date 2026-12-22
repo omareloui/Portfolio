@@ -333,12 +333,17 @@ templ listTable(res *Resource, rows []Row) {
 					}
 				</tr>
 			</thead>
-			<tbody>
+			<tbody data-sortable?={ res.Ordered } data-action={ sortAction(res) }>
 				for _, row := range rows {
-					<tr>
+					<tr id={ "row-" + row.ID } data-id={ row.ID } data-group={ sortGroup(res, row) } class={ templ.KV("is-hidden", !res.shown(row)) }>
 						for _, col := range res.List {
 							<td>
-								if col == res.linkCol() {
+								if col == "pos" && res.Ordered {
+									<button type="button" class="drag-handle" data-drag-handle aria-label="Drag to reorder, or use the arrow keys" hidden>⠿</button>
+									<span data-pos>{ row.Vals[col] }</span>
+								} else if isVisibilityCol(res, col) {
+									@toggleButton(res, row)
+								} else if col == res.linkCol() {
 									<a class="admin-table__link" href={ templ.SafeURL("/admin/" + res.Slug + "/" + row.ID) }>{ linkText(row.Vals[col]) }</a>
 								} else {
 									{ preview(row.Vals[col]) }
@@ -358,6 +363,41 @@ templ listTable(res *Resource, rows []Row) {
 			</tbody>
 		</table>
 	</div>
+}
+
+// toggleButton flips a row's show/hide flag; a plain POST without JS.
+templ toggleButton(res *Resource, row Row) {
+	<form class="inline-form" method="post" action={ templ.SafeURL("/admin/" + res.Slug + "/" + row.ID + "/toggle") } data-toggle>
+		<button class="toggle" type="submit" aria-pressed={ strconv.FormatBool(res.shown(row)) } title="Show or hide on the site">
+			if res.shown(row) {
+				Shown
+			} else {
+				Hidden
+			}
+		</button>
+	</form>
+}
+
+// sortAction is where a reordered list posts its new order ("" when rows
+// can't be reordered).
+func sortAction(res *Resource) string {
+	if !res.Ordered {
+		return ""
+	}
+	return "/admin/" + res.Slug + "/order"
+}
+
+// sortGroup is the scope a row can be dragged within ("" for the whole list).
+func sortGroup(res *Resource, row Row) string {
+	if res.SortScope == "" {
+		return ""
+	}
+	return row.Vals[res.SortScope]
+}
+
+func isVisibilityCol(res *Resource, col string) bool {
+	f := res.visibilityField()
+	return f != nil && f.Col == col
 }
 
 // linkText is a row's edit link text; empty values still need something to
@@ -447,6 +487,9 @@ func colLabel(res *Resource, col string) string {
 	}
 	if col == "created_at" {
 		return "Created"
+	}
+	if isVisibilityCol(res, col) {
+		return "On site"
 	}
 	if col == "key" && res.PK == "key" {
 		return "Key"
