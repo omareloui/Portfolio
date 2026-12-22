@@ -121,36 +121,142 @@ if (menu) {
   wide.addEventListener("change", sync);
 }
 
+// ---- toasts ----------------------------------------------------------------
+// The result of a change shows as a toast in the corner. The server renders
+// the one for a redirect (?ok= / ?err=); this adds dismissing, timing and the
+// toasts for saves made in place.
+
+type ToastKind = "ok" | "error" | "busy";
+
+const toastRegion = ((): HTMLElement => {
+  let region = document.querySelector<HTMLElement>("[data-toasts]");
+  if (!region) {
+    region = document.createElement("div");
+    region.className = "toasts";
+    region.dataset.toasts = "";
+    document.body.append(region);
+  }
+  region.dataset.js = ""; // timing is ours now, not the CSS fade-out
+  return region;
+})();
+
+const toastTimers = new WeakMap<HTMLElement, number>();
+
+function dismissToast(t: HTMLElement): void {
+  clearTimeout(toastTimers.get(t));
+  if (t.hasAttribute("data-leaving")) return;
+  t.toggleAttribute("data-leaving", true);
+  // A focused close button would be lost with the toast.
+  if (t.contains(document.activeElement)) (document.activeElement as HTMLElement).blur();
+  let gone = false;
+  const remove = (): void => {
+    if (gone) return;
+    gone = true;
+    t.remove();
+  };
+  t.addEventListener("animationend", (e) => e.animationName === "toast-out" && remove());
+  setTimeout(remove, 400); // in case the animation never runs
+}
+
+/** Hide an "ok" toast after a while (longer for longer messages); the rest stay. */
+function armToast(t: HTMLElement): void {
+  clearTimeout(toastTimers.get(t));
+  if (t.dataset.kind !== "ok" || t.hasAttribute("data-paused")) return;
+  const ms = Math.min(10000, Math.max(4000, (t.textContent ?? "").length * 60));
+  toastTimers.set(
+    t,
+    window.setTimeout(() => dismissToast(t), ms),
+  );
+}
+
+/** Give a toast its close button and hover/focus pause, once. */
+function wireToast(t: HTMLElement): void {
+  if (t.hasAttribute("data-wired")) return;
+  t.toggleAttribute("data-wired", true);
+  const close = document.createElement("button");
+  close.type = "button";
+  close.className = "toast__close";
+  close.setAttribute("aria-label", "Dismiss");
+  close.textContent = "×";
+  close.addEventListener("click", () => dismissToast(t));
+  t.append(close);
+  const pause = (): void => {
+    t.toggleAttribute("data-paused", true);
+    clearTimeout(toastTimers.get(t));
+  };
+  const resume = (): void => {
+    if (t.matches(":hover") || t.contains(document.activeElement)) return;
+    t.removeAttribute("data-paused");
+    armToast(t);
+  };
+  t.addEventListener("pointerenter", pause);
+  t.addEventListener("pointerleave", resume);
+  t.addEventListener("focusin", pause);
+  t.addEventListener("focusout", () => setTimeout(resume));
+}
+
+/**
+ * Show msg as a toast. A key reuses that toast (a save going from "busy" to
+ * "ok"), so its message changes in place instead of stacking.
+ */
+function toast(msg: string, kind: ToastKind, key?: string): HTMLElement {
+  let t = key
+    ? Array.from(toastRegion.children).find(
+        (el): el is HTMLElement =>
+          el instanceof HTMLElement && el.dataset.toastKey === key && !el.hasAttribute("data-leaving"),
+      )
+    : undefined;
+  if (!t) {
+    t = document.createElement("div");
+    t.className = "toast px-box";
+    if (key) t.dataset.toastKey = key;
+    t.setAttribute("role", kind === "error" ? "alert" : "status");
+    const p = document.createElement("p");
+    p.className = "toast__msg";
+    t.append(p);
+    wireToast(t);
+    toastRegion.append(t);
+  }
+  t.dataset.kind = kind;
+  t.querySelector(".toast__msg")!.textContent = msg;
+  const close = t.querySelector<HTMLElement>(".toast__close");
+  if (close) close.hidden = kind === "busy";
+  armToast(t);
+  return t;
+}
+
+toastRegion.querySelectorAll<HTMLElement>(".toast").forEach((t) => {
+  wireToast(t);
+  armToast(t);
+});
+
+// The message came in the URL; drop it so a reload or a shared link doesn't
+// show it again.
+{
+  const url = new URL(location.href);
+  if (url.searchParams.has("ok") || url.searchParams.has("err")) {
+    url.searchParams.delete("ok");
+    url.searchParams.delete("err");
+    history.replaceState(history.state, "", url);
+  }
+}
+
 // ---- list rows: show/hide toggle and drag to reorder ----------------------
 // Both post the same forms the no-JS page does, asking for JSON so the list
 // updates in place instead of reloading.
 
+let listInFlight = 0;
+
 /**
- * The status line above a list: "busy" while a save is in flight, "ok" briefly
- * once it lands, "error" until the next save.
+ * The toast for saves made in a list: "busy" while a save is in flight, "ok"
+ * once it lands, "error" until dismissed or the next save.
  */
-function listStatus(near: Element, kind: "busy" | "ok" | "error", msg: string): void {
-  const table = near.closest(".admin-scroll") ?? near.closest("table");
-  if (!table) return;
-  let p = table.previousElementSibling as HTMLElement | null;
-  if (!p?.matches("[data-list-status]")) {
-    p = document.createElement("p");
-    p.className = "admin__flash admin-list-status";
-    p.dataset.listStatus = "";
-    p.setAttribute("role", "status");
-    table.before(p);
-  }
-  const el = p;
+function listStatus(kind: ToastKind, msg: string): void {
   // Several saves can overlap (a toggle during a reorder): stay busy until
   // the last one lands, but let an error through.
-  const inFlight = Math.max(0, Number(el.dataset.inFlight ?? 0) + (kind === "busy" ? 1 : -1));
-  el.dataset.inFlight = String(inFlight);
-  if (kind === "ok" && inFlight > 0) return;
-  clearTimeout(Number(el.dataset.timer));
-  el.dataset.kind = kind;
-  el.textContent = msg;
-  el.hidden = false;
-  if (kind === "ok") el.dataset.timer = String(setTimeout(() => (el.hidden = true), 1500));
+  listInFlight = Math.max(0, listInFlight + (kind === "busy" ? 1 : -1));
+  if (kind === "ok" && listInFlight > 0) return;
+  toast(msg, kind, "list");
 }
 
 document.addEventListener("submit", async (e) => {
@@ -165,7 +271,7 @@ document.addEventListener("submit", async (e) => {
   btn.setAttribute("aria-busy", "true");
   btn.textContent = "Saving…";
   row?.toggleAttribute("data-saving", true);
-  listStatus(form, "busy", "Saving…");
+  listStatus("busy", "Saving…");
   try {
     const res = await fetch(form.action, { method: "POST", headers: { Accept: "application/json" } });
     if (!res.ok) throw new Error(String(res.status));
@@ -173,7 +279,7 @@ document.addEventListener("submit", async (e) => {
     btn.textContent = shown ? "Shown" : "Hidden";
     btn.setAttribute("aria-pressed", String(shown));
     row?.classList.toggle("is-hidden", !shown);
-    listStatus(form, "ok", shown ? "Shown on the site." : "Hidden from the site.");
+    listStatus("ok", shown ? "Shown on the site." : "Hidden from the site.");
   } catch {
     btn.textContent = label;
     form.submit(); // fall back to the plain POST and redirect
@@ -211,18 +317,18 @@ function initSortable(body: HTMLTableSectionElement): void {
     busy = true;
     body.setAttribute("aria-busy", "true");
     row.toggleAttribute("data-saving", true);
-    listStatus(body, "busy", "Saving order…");
+    listStatus("busy", "Saving order…");
     try {
       const res = await fetch(action, { method: "POST", headers: { Accept: "application/json" }, body: ids });
       if (!res.ok) throw new Error((await res.text()).trim() || `Saving the order failed (${res.status}).`);
-      listStatus(body, "ok", "Order saved.");
+      listStatus("ok", "Order saved.");
     } catch (err) {
       body.append(...before); // put the rows back where the server has them
       oldPos.forEach((text, r) => {
         const pos = posOf(r);
         if (pos) pos.textContent = text;
       });
-      listStatus(body, "error", err instanceof Error ? err.message : "Saving the order failed.");
+      listStatus("error", err instanceof Error ? err.message : "Saving the order failed.");
     } finally {
       busy = false;
       body.removeAttribute("aria-busy");

@@ -51,10 +51,24 @@ templ shell(c Chrome) {
 	</html>
 }
 
-templ flashMsg(msg, kind string) {
-	if msg != "" {
-		<p class="admin__flash" data-kind={ kind } role="status">{ msg }</p>
+// toasts is the corner stack the result of the last change shows in. It is
+// always rendered so the admin script can add its own toasts to it. Without
+// JS a success fades out on its own (CSS) and an error stays.
+templ toasts(msg, kind string) {
+	<div class="toasts" data-toasts>
+		if msg != "" {
+			<div class="toast px-box" data-kind={ kind } role={ toastRole(kind) }>
+				<p class="toast__msg">{ msg }</p>
+			</div>
+		}
+	</div>
+}
+
+func toastRole(kind string) string {
+	if kind == "error" {
+		return "alert"
 	}
+	return "status"
 }
 
 // adminFrame is every signed-in page: a header, the menu grouped by public
@@ -82,7 +96,7 @@ templ adminFrame(c Chrome, heading, current, msg, kind string, action templ.Comp
 							}
 						</div>
 					}
-					@flashMsg(msg, kind)
+					@toasts(msg, kind)
 					{ children... }
 				</main>
 			</div>
@@ -126,7 +140,7 @@ templ LoginPage(c Chrome, msg, kind string) {
 	@shell(c) {
 		<form class="admin-login" method="post" action="/admin/login">
 			<h1>/admin</h1>
-			@flashMsg(msg, kind)
+			@toasts(msg, kind)
 			<div class="field">
 				<label for="pw">Password</label>
 				<input id="pw" name="password" type="password" required autocomplete="current-password" autofocus/>

@@ -246,13 +246,120 @@
   }
 }
 
-.admin__flash {
-  font-family: var(--font-pixel);
-  font-size: 0.85rem;
-  color: var(--accent);
+/* Toasts: the result of a change, stacked in the bottom corner */
+.toasts {
+  position: fixed;
+  inset-block-end: var(--gutter);
+  inset-inline-end: var(--gutter);
+  z-index: 10002;
+  display: flex;
+  flex-direction: column;
+  align-items: flex-end;
+  gap: 0.5rem;
+  width: min(24rem, calc(100vw - 2 * var(--gutter)));
+  pointer-events: none;
+}
+
+.toast {
+  --box-fill: var(--card-2);
+  --box-border: var(--accent);
+  --pc: 3px;
+  display: flex;
+  align-items: flex-start;
+  gap: 0.75rem;
+  max-width: 100%;
+  padding: 0.75rem 0.9rem;
+  color: var(--text);
+  font: 400 0.85rem/1.4 var(--font-pixel);
+  overflow-wrap: anywhere;
+  pointer-events: auto;
+  animation: toast-in 240ms var(--ease) both;
+
+  &::after {
+    content: "";
+    flex: none;
+    order: -1;
+    width: 0.5rem;
+    height: 0.5rem;
+    margin-block-start: 0.4em;
+    background: var(--box-border);
+  }
 
   &[data-kind="error"] {
-    color: #e85050;
+    --box-border: #e85050;
+  }
+
+  &[data-kind="busy"] {
+    --box-border: var(--line-strong);
+    color: var(--text-muted);
+
+    &::after {
+      width: 0.6rem;
+      height: 0.6rem;
+      margin-block-start: 0.3em;
+      background: none;
+      border: 2px solid currentColor;
+      border-inline-end-color: transparent;
+      border-radius: 50%;
+      animation: admin-spin 0.7s linear infinite;
+    }
+  }
+
+  &[data-leaving] {
+    animation: toast-out 200ms var(--ease) both;
+  }
+}
+
+/* Without the admin script a success fades out by itself */
+.toasts:not([data-js]) .toast:not([data-kind="error"]) {
+  animation:
+    toast-in 240ms var(--ease) both,
+    toast-out 300ms var(--ease) 5s forwards,
+    toast-gone 0s 5.3s forwards;
+}
+
+.toast__msg {
+  flex: 1;
+  min-width: 0;
+  margin: 0;
+}
+
+.toast__close {
+  flex: none;
+  margin-block: -0.35rem;
+  margin-inline: 0 -0.45rem;
+  padding: 0.35rem 0.45rem;
+  border: 0;
+  background: none;
+  color: var(--text-faint);
+  font: inherit;
+  line-height: 1;
+  cursor: pointer;
+
+  &:hover,
+  &:focus-visible {
+    color: var(--text);
+  }
+}
+
+@keyframes toast-in {
+  from {
+    opacity: 0;
+    translate: 0 0.75rem;
+  }
+}
+
+@keyframes toast-out {
+  to {
+    opacity: 0;
+    translate: 0 0.75rem;
+  }
+}
+
+/* Out of the way (and of clicks) once faded */
+@keyframes toast-gone {
+  to {
+    visibility: hidden;
   }
 }
 
@@ -911,27 +1018,6 @@ body.is-sorting {
 }
 
 /* Saving states: writes re-render the public pages, which takes a moment */
-.admin-list-status {
-  margin-block: 0 0.5rem;
-
-  &[data-kind="busy"] {
-    color: var(--text-faint);
-
-    &::after {
-      content: "";
-      display: inline-block;
-      width: 0.6em;
-      height: 0.6em;
-      margin-inline-start: 0.5em;
-      border: 2px solid currentColor;
-      border-inline-end-color: transparent;
-      border-radius: 50%;
-      vertical-align: -0.05em;
-      animation: admin-spin 0.7s linear infinite;
-    }
-  }
-}
-
 .toggle[aria-busy="true"] {
   border-style: dashed;
   border-color: var(--line-strong);
@@ -962,7 +1048,7 @@ tbody[aria-busy="true"] .drag-handle {
 }
 
 @media (prefers-reduced-motion: reduce) {
-  .admin-list-status[data-kind="busy"]::after,
+  .toast[data-kind="busy"]::after,
   .toggle[aria-busy="true"],
   .admin-table tr[data-saving] {
     animation: none;
