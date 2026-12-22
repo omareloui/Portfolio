@@ -1,9 +1,13 @@
 package admin
 
 import (
+	"fmt"
+	"net/url"
 	"strconv"
+	"time"
 
 	"github.com/omareloui/portfolio/internal/content"
+	"github.com/omareloui/portfolio/internal/db"
 	"github.com/omareloui/portfolio/internal/i18n"
 )
 
@@ -175,7 +179,7 @@ templ Dashboard(c Chrome, counts map[string]int64, snap *Snapshot, msg, kind str
 
 // Backup downloads and restores the database and the uploaded images as one
 // archive.
-templ Backup(c Chrome, msg, kind string) {
+templ Backup(c Chrome, saved []db.Saved, onDisk bool, msg, kind string) {
 	@adminFrame(c, "Backup", "backup", msg, kind, nil) {
 		<section class="admin-section">
 			<h2 class="admin-section__title">Backup</h2>
@@ -203,7 +207,79 @@ templ Backup(c Chrome, msg, kind string) {
 				</div>
 			</form>
 		</section>
+		if onDisk {
+			@savedCopies(saved)
+		}
 	}
+}
+
+// savedCopies lists the database copies kept on the server (made before each
+// import or switch, or on demand) and switches the live database to one.
+templ savedCopies(saved []db.Saved) {
+	<section class="admin-section" id="saved">
+		<h2 class="admin-section__title">Saved on the server</h2>
+		<p class="field__hint">Database copies kept next to the live one. Switching replaces the live database with a copy; the current one is saved here first, so you can always switch back. Images aren't part of these copies and are never removed.</p>
+		<form class="admin-form__foot" method="post" action="/admin/backup/saved">
+			<button class="btn" type="submit">Save a copy now</button>
+		</form>
+		if len(saved) == 0 {
+			<p class="muted">No copies yet.</p>
+		} else {
+			<div class="admin-scroll">
+				<table class="admin-table">
+					<thead>
+						<tr>
+							<th>Saved</th>
+							<th>Reason</th>
+							<th>Size</th>
+							<th>Actions</th>
+						</tr>
+					</thead>
+					<tbody>
+						for _, s := range saved {
+							<tr>
+								<td>
+									<time datetime={ s.Time.Format(time.RFC3339) }>{ s.Time.Format("2006-01-02 15:04 UTC") }</time>
+									<small class="admin-table__note">{ s.Name }</small>
+								</td>
+								<td>{ savedReason(s.Label) }</td>
+								<td>{ fmtSize(s.Size) }</td>
+								<td class="admin-table__actions">
+									<a class="btn btn--sm" href={ templ.SafeURL("/admin/backup/saved/" + url.PathEscape(s.Name)) } download>Download</a>
+									@confirmPost("Switch to", "Replace the live database?", "Yes, switch", "/admin/backup/saved/"+url.PathEscape(s.Name)+"/restore", false)
+									@confirmPost("Delete", "Sure?", "Yes, delete", "/admin/backup/saved/"+url.PathEscape(s.Name)+"/delete", true)
+								</td>
+							</tr>
+						}
+					</tbody>
+				</table>
+			</div>
+		}
+	</section>
+}
+
+// savedReason describes why a copy was made, from its label.
+func savedReason(label string) string {
+	switch label {
+	case "manual":
+		return "Saved by hand"
+	case "pre-import":
+		return "Before an import"
+	case "pre-switch":
+		return "Before a switch"
+	}
+	return label
+}
+
+// fmtSize formats a byte count for people.
+func fmtSize(n int64) string {
+	switch {
+	case n >= 1<<20:
+		return fmt.Sprintf("%.1f MB", float64(n)/(1<<20))
+	case n >= 1<<10:
+		return fmt.Sprintf("%d KB", n>>10)
+	}
+	return fmt.Sprintf("%d B", n)
 }
 
 templ List(c Chrome, res *Resource, rows []Row, msg, kind string) {
@@ -316,12 +392,18 @@ templ groupedList(res *Resource, pages []RowPage) {
 // deleteButton is a two-step delete without JS: the first click opens the
 // <details>, the second submits. The handler also requires confirm=yes.
 templ deleteButton(res *Resource, id string) {
+	@confirmPost("Delete", "Sure?", "Yes, delete", "/admin/"+res.Slug+"/"+id+"/delete", true)
+}
+
+// confirmPost is a two-step POST without JS: the first click opens the
+// <details>, the second submits with confirm=yes.
+templ confirmPost(label, ask, yes, action string, danger bool) {
 	<details class="confirm-delete">
-		<summary class="btn btn--sm btn--danger">Delete</summary>
-		<form class="inline-form" method="post" action={ templ.SafeURL("/admin/" + res.Slug + "/" + id + "/delete") }>
+		<summary class={ "btn btn--sm", templ.KV("btn--danger", danger) }>{ label }</summary>
+		<form class="inline-form" method="post" action={ templ.SafeURL(action) }>
 			<input type="hidden" name="confirm" value="yes"/>
-			<span class="muted">Sure?</span>
-			<button class="btn btn--sm btn--danger" type="submit">Yes, delete</button>
+			<span class="muted">{ ask }</span>
+			<button class={ "btn btn--sm", templ.KV("btn--danger", danger), templ.KV("btn--primary", !danger) } type="submit">{ yes }</button>
 		</form>
 	</details>
 }

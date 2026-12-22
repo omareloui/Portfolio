@@ -1108,6 +1108,80 @@ func TestAdminBackup(t *testing.T) {
 	}
 }
 
+func TestAdminSavedCopies(t *testing.T) {
+	e := newEnv(t, "")
+	c := e.client()
+	if res, _ := e.do(c, "POST", "/admin/backup/saved", nil, nil); res.Header.Get("Location") != "/admin/login" {
+		t.Fatal("unauthenticated snapshot should redirect to login")
+	}
+	e.do(c, "POST", "/admin/login", url.Values{"password": {testPassword}}, nil)
+
+	if res, _ := e.do(c, "POST", "/admin/backup/saved", nil, nil); !strings.Contains(res.Header.Get("Location"), "ok=") {
+		t.Fatalf("snapshot: %q", res.Header.Get("Location"))
+	}
+	saved, err := e.db.ListSaved()
+	if err != nil || len(saved) != 1 || saved[0].Label != "manual" || saved[0].Size == 0 {
+		t.Fatalf("want one manual copy, got %+v (%v)", saved, err)
+	}
+	name := saved[0].Name
+	if _, page := e.do(c, "GET", "/admin/backup", nil, nil); !strings.Contains(page, name) {
+		t.Error("backup page should list the copy")
+	}
+	res, body := e.do(c, "GET", "/admin/backup/saved/"+name, nil, nil)
+	if res.StatusCode != 200 || !strings.HasPrefix(body, "SQLite format 3\x00") {
+		t.Fatalf("download copy: %d", res.StatusCode)
+	}
+	for _, bad := range []string{"..%2Fportfolio.db", "portfolio.db", "nope.db", e.db.Path[len(filepath.Dir(e.db.Path))+1:] + "-wal"} {
+		if res, _ := e.do(c, "GET", "/admin/backup/saved/"+bad, nil, nil); res.StatusCode != 404 {
+			t.Errorf("%s: want 404, got %d", bad, res.StatusCode)
+		}
+	}
+
+	const marker = "Changed after the copy."
+	e.do(c, "POST", "/admin/now/1", url.Values{"pos": {"1"}, "text": {marker}}, nil)
+
+	if res, _ := e.do(c, "POST", "/admin/backup/saved/"+name+"/restore", nil, nil); !strings.Contains(res.Header.Get("Location"), "err=") {
+		t.Error("unconfirmed switch should fail")
+	}
+	if _, home := e.do(c, "GET", "/", nil, nil); !strings.Contains(home, marker) {
+		t.Fatal("unconfirmed switch must not touch the data")
+	}
+	if res, _ := e.do(c, "POST", "/admin/backup/saved/"+name+"/restore", url.Values{"confirm": {"yes"}}, nil); !strings.Contains(res.Header.Get("Location"), "ok=") {
+		t.Fatalf("switch: %q", res.Header.Get("Location"))
+	}
+	if _, home := e.do(c, "GET", "/", nil, nil); strings.Contains(home, marker) {
+		t.Error("switch should restore the copy's content")
+	}
+	saved, _ = e.db.ListSaved()
+	var before string
+	for _, s := range saved {
+		if s.Label == "pre-switch" {
+			before = s.Name
+		}
+	}
+	if len(saved) != 2 || before == "" {
+		t.Fatalf("switch should keep the previous database, got %+v", saved)
+	}
+
+	// Switch back.
+	if res, _ := e.do(c, "POST", "/admin/backup/saved/"+before+"/restore", url.Values{"confirm": {"yes"}}, nil); !strings.Contains(res.Header.Get("Location"), "ok=") {
+		t.Fatalf("switch back: %q", res.Header.Get("Location"))
+	}
+	if _, home := e.do(c, "GET", "/", nil, nil); !strings.Contains(home, marker) {
+		t.Error("switching back should bring the edit back")
+	}
+
+	if res, _ := e.do(c, "POST", "/admin/backup/saved/"+name+"/delete", url.Values{"confirm": {"yes"}}, nil); !strings.Contains(res.Header.Get("Location"), "ok=") {
+		t.Fatalf("delete: %q", res.Header.Get("Location"))
+	}
+	if _, err := os.Stat(filepath.Join(filepath.Dir(e.db.Path), name)); !os.IsNotExist(err) {
+		t.Error("delete should remove the copy")
+	}
+	if _, err := os.Stat(e.db.Path); err != nil {
+		t.Errorf("live database must survive: %v", err)
+	}
+}
+
 // zipOf builds a zip archive from name → content.
 func zipOf(t *testing.T, files map[string][]byte) []byte {
 	t.Helper()

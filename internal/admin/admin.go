@@ -66,6 +66,10 @@ func New(cfg Config) *Admin {
 	m.HandleFunc("GET /admin/backup", a.authed(a.backupPage))
 	m.HandleFunc("GET /admin/backup/download", a.authed(a.downloadBackup))
 	m.HandleFunc("POST /admin/backup/import", a.authed(a.importBackup))
+	m.HandleFunc("POST /admin/backup/saved", a.authed(a.saveCopy))
+	m.HandleFunc("GET /admin/backup/saved/{name}", a.authed(a.downloadSaved))
+	m.HandleFunc("POST /admin/backup/saved/{name}/restore", a.authed(a.restoreSaved))
+	m.HandleFunc("POST /admin/backup/saved/{name}/delete", a.authed(a.removeSaved))
 	m.HandleFunc("GET /admin/{res}", a.authed(a.list))
 	m.HandleFunc("GET /admin/{res}/new", a.authed(a.editPage))
 	m.HandleFunc("POST /admin/{res}/new", a.authed(a.save))
@@ -179,9 +183,14 @@ func (a *Admin) dashboard(w http.ResponseWriter, r *http.Request) {
 }
 
 func (a *Admin) backupPage(w http.ResponseWriter, r *http.Request) {
+	saved, err := a.cfg.DB.ListSaved()
+	if err != nil {
+		a.cfg.OnError(w, r, err)
+		return
+	}
 	msg, kind := flash(r)
 	a.page(w, r, http.StatusOK, "backup", func() error {
-		return Backup(a.chrome("Backup"), msg, kind).Render(r.Context(), w)
+		return Backup(a.chrome("Backup"), saved, a.cfg.DB.Path != "", msg, kind).Render(r.Context(), w)
 	})
 }
 

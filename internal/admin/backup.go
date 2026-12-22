@@ -199,7 +199,7 @@ func (a *Admin) restoreDB(ctx context.Context, src io.Reader) (saved string, err
 	if err != nil {
 		return "", fmt.Errorf("read database: %w", err)
 	}
-	return a.cfg.DB.Restore(ctx, tmp.Name())
+	return a.cfg.DB.Restore(ctx, tmp.Name(), "pre-import")
 }
 
 // importImages adds the images under prefix in zr. hasDB says the archive
@@ -228,4 +228,94 @@ func (a *Admin) importImages(zr *zip.Reader, prefix string, hasDB bool) (msg str
 		msg += fmt.Sprintf(" %d entries skipped (not valid uploads).", st.Skipped)
 	}
 	return msg, true
+}
+
+// ---- copies kept on the server -------------------------------------------
+
+// saveCopy snapshots the live database next to it.
+func (a *Admin) saveCopy(w http.ResponseWriter, r *http.Request) {
+	path, err := a.cfg.DB.SaveCopy(r.Context(), "manual")
+	if err != nil {
+		redirectFlash(w, r, "/admin/backup", "err", "Snapshot failed: "+err.Error()+".")
+		return
+	}
+	slog.Info("db snapshot saved", "path", path)
+	redirectFlash(w, r, "/admin/backup", "ok", "Saved "+filepath.Base(path)+".")
+}
+
+// savedPath resolves the {name} of a kept copy, answering 404 when there's
+// no such copy.
+func (a *Admin) savedPath(w http.ResponseWriter, r *http.Request) (string, bool) {
+	p, ok := a.cfg.DB.SavedPath(r.PathValue("name"))
+	if !ok {
+		http.NotFound(w, r)
+	}
+	return p, ok
+}
+
+// confirmed reads a small form and checks its confirm=yes.
+func confirmed(w http.ResponseWriter, r *http.Request) bool {
+	r.Body = http.MaxBytesReader(w, r.Body, 4<<10)
+	return r.ParseForm() == nil && r.PostForm.Get("confirm") == "yes"
+}
+
+// downloadSaved sends a kept copy as a .db file.
+func (a *Admin) downloadSaved(w http.ResponseWriter, r *http.Request) {
+	p, ok := a.savedPath(w, r)
+	if !ok {
+		return
+	}
+	allowSlowUpload(w)
+	w.Header().Set("Content-Type", "application/vnd.sqlite3")
+	w.Header().Set("Content-Disposition", `attachment; filename="`+filepath.Base(p)+`"`)
+	http.ServeFile(w, r, p)
+}
+
+// restoreSaved switches the live database to a kept copy. The current
+// contents are kept as a copy first, so switching back is always possible.
+func (a *Admin) restoreSaved(w http.ResponseWriter, r *http.Request) {
+	p, ok := a.savedPath(w, r)
+	if !ok {
+		return
+	}
+	if !confirmed(w, r) {
+		redirectFlash(w, r, "/admin/backup", "err", "Switch not confirmed.")
+		return
+	}
+	ctx := r.Context()
+	saved, err := a.cfg.DB.Restore(ctx, p, "pre-switch")
+	if err != nil {
+		if errors.Is(err, db.ErrInvalidImport) {
+			redirectFlash(w, r, "/admin/backup", "err", "Not switched: "+err.Error()+".")
+			return
+		}
+		slog.Error("db switch", "from", p, "err", err, "saved", saved)
+		msg := "Switch failed: " + err.Error() + "."
+		if saved != "" {
+			msg += " The previous database was saved as " + filepath.Base(saved) + "."
+		}
+		redirectFlash(w, r, "/admin/backup", "err", msg)
+		return
+	}
+	slog.Info("db switched", "from", p, "saved", saved)
+	a.reload(ctx)
+	redirectFlash(w, r, "/admin/backup", "ok", "Switched to "+filepath.Base(p)+". The previous database was saved as "+filepath.Base(saved)+".")
+}
+
+// removeSaved deletes a kept copy.
+func (a *Admin) removeSaved(w http.ResponseWriter, r *http.Request) {
+	p, ok := a.savedPath(w, r)
+	if !ok {
+		return
+	}
+	if !confirmed(w, r) {
+		redirectFlash(w, r, "/admin/backup", "err", "Delete not confirmed.")
+		return
+	}
+	if err := os.Remove(p); err != nil {
+		a.cfg.OnError(w, r, err)
+		return
+	}
+	slog.Info("db copy deleted", "path", p)
+	redirectFlash(w, r, "/admin/backup", "ok", "Deleted "+filepath.Base(p)+".")
 }
