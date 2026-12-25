@@ -1,0 +1,68 @@
+package view
+
+import "github.com/omareloui/portfolio/internal/content"
+
+// OGCardW / OGCardH are the social preview image's size, the 1.91:1 that
+// every app crops to.
+const (
+	OGCardW = 1200
+	OGCardH = 630
+)
+
+// OGCard is the social preview image as a page: the home hero and photo
+// cards, drawn with the site's own stylesheet. tools/og screenshots it into
+// web/public/images/heading.png, so it follows the brand when the CSS does.
+templ OGCard(css string, s *content.Snapshot) {
+	<!DOCTYPE html>
+	<html lang={ s.Lang.HTMLLang() } dir={ s.Lang.Dir() } class="no-js">
+		<head>
+			<meta charset="utf-8"/>
+			<title>Social preview image</title>
+			<link rel="stylesheet" href={ css }/>
+			<style>
+				html, body { width: 1200px; height: 630px; overflow: hidden; }
+				.og { position: relative; display: grid; grid-template-columns: 1fr 330px; gap: 20px; height: 100%; padding: 44px 48px; }
+				.og .card { grid-column: auto !important; grid-row: auto !important; min-height: 0; }
+				.og .hero__title { font-size: 112px; line-height: 0.92; }
+				.og .hero__tag { margin-top: 24px; font-size: 27px; max-width: 26ch; }
+				.og .hero__contours { width: 760px; }
+				.og__site { position: absolute; left: 0; right: 0; bottom: 0; display: flex; align-items: center; gap: 14px; font-family: var(--font-pixel); font-size: 22px; color: var(--text-muted); }
+				.og__site .logo { width: 46px; height: auto; }
+				.og .card__label { font-size: 15px; }
+				.og .hero .card__inner { position: relative; height: 100%; }
+				.og .photo img { width: 100%; height: 100%; max-height: none; object-fit: cover; }
+				.og .photo figure { height: 100%; }
+				.og .photo figcaption { font-size: 15px; }
+			</style>
+		</head>
+		<body>
+			<div class="backdrop" aria-hidden="true">
+				<div class="backdrop__grid"></div>
+				for _, sp := range sparkles {
+					<span class="sparkle" style={ sp.style }></span>
+				}
+			</div>
+			<main class="og">
+				@card(CardProps{Label: s.T("label.hello"), Class: "hero"}) {
+					@contours("hero__contours", 11, 18)
+					<h1 class="hero__title">{ s.T("site.name") }</h1>
+					<p class="hero__tag">
+						@inline(s.Lang, s.T("home.tag"), inlineOpts{})
+					</p>
+					<p class="og__site">
+						@logo()
+						<span dir="ltr">{ ogHost() }</span>
+					</p>
+				}
+				@card(CardProps{Label: s.T("label.me"), Class: "photo"}) {
+					<figure>
+						<img src="/images/me.webp" alt=""/>
+						if s.Settings.City != "" {
+							<figcaption><span class="accent">●</span> { s.Settings.City }, { s.Settings.Country }</figcaption>
+						}
+					</figure>
+				}
+			</main>
+		</body>
+	</html>
+}
