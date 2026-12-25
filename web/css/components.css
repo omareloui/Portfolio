@@ -414,6 +414,7 @@
     place-items: center;
     height: 100dvh;
     padding: 80px 0 40px;
+    touch-action: pinch-zoom;
 
     img {
       max-width: 100%;

@@ -240,6 +240,36 @@ export function initGallery() {
 
   // Arrow keys follow the reading direction; h/l stay vim-style.
   const fwd = document.documentElement.dir === "rtl" ? -1 : 1;
+
+  // Clicking anywhere but the image or the controls closes the viewer.
+  let swiped = false;
+  wrapper.addEventListener("click", e => {
+    if (swiped) return void (swiped = false);
+    if (!(e.target as Element).closest("img, button, .gallery__state")) close();
+  });
+
+  // Horizontal swipe flips images like the arrow keys; pinches and mostly
+  // vertical drags are ignored.
+  let start: { x: number; y: number } | null = null;
+  wrapper.addEventListener(
+    "touchstart",
+    e => {
+      const t = e.touches[0];
+      start = e.touches.length === 1 && t ? { x: t.clientX, y: t.clientY } : null;
+    },
+    { passive: true },
+  );
+  wrapper.addEventListener("touchend", e => {
+    const t = e.changedTouches[0];
+    if (!start || !t) return;
+    const dx = t.clientX - start.x;
+    const dy = t.clientY - start.y;
+    start = null;
+    if (Math.abs(dx) < 40 || Math.abs(dx) < Math.abs(dy) * 1.5) return;
+    swiped = true;
+    setTimeout(() => (swiped = false), 400);
+    step(dx < 0 ? fwd : -fwd);
+  });
   addEventListener("keyup", e => {
     if (e.code === "Escape") close();
     else if (e.code === "ArrowRight") step(fwd);
