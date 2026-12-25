@@ -417,3 +417,49 @@
   outline: 2px dashed rgb(192 138 85 / 0.35);
   outline-offset: -12px;
 }
+
+/* Contact form {{{ */
+.contact__more {
+  width: 100%;
+  margin-block: 1rem 1.25rem;
+
+  > summary {
+    list-style: none;
+    cursor: pointer;
+    width: fit-content;
+
+    &::-webkit-details-marker {
+      display: none;
+    }
+  }
+
+  &[open] > summary {
+    margin-bottom: 1rem;
+  }
+}
+
+.contact-form {
+  display: grid;
+  gap: 0.85rem;
+  justify-items: start;
+
+  .field {
+    width: 100%;
+  }
+}
+
+.contact-form__flash {
+  margin-top: 0.75rem;
+  font-family: var(--font-pixel);
+  font-size: 0.85rem;
+  color: var(--accent);
+
+  &[data-kind="error"] {
+    color: #e85050;
+  }
+
+  &:empty {
+    display: none;
+  }
+}
+/* }}} */

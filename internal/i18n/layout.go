@@ -46,6 +46,8 @@ var Layout = []Page{
 		{Name: "Contact", Keys: []string{
 			"label.contact", "contact.aria", "contact.dots", "contact.title", "contact.lead",
 			"contact.copy", "contact.copied", "contact.failed",
+			"contact.form_toggle", "contact.name", "contact.email", "contact.message", "contact.message_ph", "contact.send", "contact.sent",
+			"contact.err_form", "contact.err_missing", "contact.err_email", "contact.err_rate", "contact.err_send",
 		}},
 		{Name: "Off the clock", Keys: []string{"label.offclock", "offclock.title", "offclock.body"}},
 		{Name: "Guestbook card", Keys: []string{"label.guestbook", "gbcard.title", "gbcard.body"}},

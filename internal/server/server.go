@@ -23,6 +23,7 @@ import (
 	"github.com/omareloui/portfolio/internal/db"
 	"github.com/omareloui/portfolio/internal/geo"
 	"github.com/omareloui/portfolio/internal/i18n"
+	"github.com/omareloui/portfolio/internal/mail"
 	"github.com/omareloui/portfolio/internal/uploads"
 	"github.com/omareloui/portfolio/internal/view"
 )
@@ -40,6 +41,9 @@ type Config struct {
 	Uploads *uploads.Store
 	// Geo resolves visitor IPs to a location for analytics (optional).
 	Geo *geo.DB
+	// Mail sends the contact form and alerts (optional: without it the
+	// contact form reports an error and alerts are skipped).
+	Mail mail.Sender
 }
 
 type Server struct {
@@ -51,10 +55,13 @@ type Server struct {
 	pages    *pageCache
 	resume   *resume
 
-	heartLimit *limiter
-	hitLimit   *limiter
-	analytics  *analytics.Recorder
-	reloadCh   chan struct{}
+	heartLimit   *limiter
+	hitLimit     *limiter
+	contactLimit *limiter // per IP
+	contactCap   *limiter // whole site, protects the SES quota
+	notifier     *mail.Notifier
+	analytics    *analytics.Recorder
+	reloadCh     chan struct{}
 
 	robots  []byte
 	sitemap atomic.Pointer[[]byte] // rebuilt on content change
@@ -62,15 +69,20 @@ type Server struct {
 
 func New(cfg Config, database *db.DB, store *content.Store, as *assets.Server, sessions *auth.Sessions) *Server {
 	s := &Server{
-		cfg:        cfg,
-		db:         database,
-		store:      store,
-		assets:     as,
-		sessions:   sessions,
-		heartLimit: newLimiter(30, time.Minute, 10_000),
-		hitLimit:   newLimiter(60, time.Minute, 10_000),
-		analytics:  analytics.NewRecorder(database),
-		reloadCh:   make(chan struct{}, 1),
+		cfg:          cfg,
+		db:           database,
+		store:        store,
+		assets:       as,
+		sessions:     sessions,
+		heartLimit:   newLimiter(30, time.Minute, 10_000),
+		hitLimit:     newLimiter(60, time.Minute, 10_000),
+		contactLimit: newLimiter(contactsPerHour, time.Hour, 10_000),
+		contactCap:   newLimiter(contactsPerHourAll, time.Hour, 1),
+		analytics:    analytics.NewRecorder(database),
+		reloadCh:     make(chan struct{}, 1),
+	}
+	if cfg.Mail != nil {
+		s.notifier = mail.NewNotifier(cfg.Mail, func() string { return store.Get(i18n.EN).Settings.MailTo() })
 	}
 	s.pages = &pageCache{build: func(year int) (map[string]templ.Component, error) {
 		return s.pageComponents(s.store.All(), year), nil
@@ -136,6 +148,9 @@ func (s *Server) Start(ctx context.Context) error {
 	go s.analytics.Run(ctx)
 	go analytics.RunMaintenance(ctx, s.db)
 	go s.cfg.Geo.Loop(ctx)
+	if s.notifier != nil {
+		go s.notifier.Run(ctx)
+	}
 	go func() {
 		t := time.NewTicker(5 * time.Minute)
 		defer t.Stop()
@@ -146,6 +161,7 @@ func (s *Server) Start(ctx context.Context) error {
 			case <-t.C:
 				s.heartLimit.sweep()
 				s.hitLimit.sweep()
+				s.contactLimit.sweep()
 			}
 		}
 	}()
@@ -192,6 +208,7 @@ func (s *Server) Handler() http.Handler {
 		mux.HandleFunc("GET "+l.Href("/guestbook"), s.page(l.Href("/guestbook")))
 		mux.HandleFunc("GET "+l.Href("/privacy"), s.page(l.Href("/privacy")))
 	}
+	mux.Handle("POST /contact", s.unlessHidden("contact", s.unlessHidden("contact_form", http.HandlerFunc(s.handleContact))))
 	mux.Handle("POST /guestbook", s.unlessHidden("guestbook", http.HandlerFunc(s.handleSign)))
 	mux.Handle("GET /guestbook/hearts", s.unlessHidden("guestbook", http.HandlerFunc(s.handleHearts)))
 	mux.Handle("POST /guestbook/{id}/heart", s.unlessHidden("guestbook", http.HandlerFunc(s.handleHeart)))
@@ -220,6 +237,7 @@ func (s *Server) Handler() http.Handler {
 			DB: s.db, Store: s.store, Sessions: s.sessions, PasswordHash: s.cfg.AdminPasswordHash,
 			CSS: s.assets.Manifest["main.css"], JS: s.assets.Manifest["admin.js"], ClientIP: s.clientIP,
 			OnError: s.serverError, Resume: s.resume, Uploads: s.cfg.Uploads,
+			Notify: s.adminAlert,
 		})
 		for _, pat := range []string{"GET /admin", "GET /admin/", "POST /admin/"} {
 			mux.Handle(pat, a)

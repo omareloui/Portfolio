@@ -13,6 +13,9 @@
 //	TRUST_PROXY          "1" behind a reverse proxy (use X-Forwarded-For)
 //	SECURE_COOKIES       "1" when served over HTTPS
 //	LOG_LEVEL            debug | info | warn | error (default info)
+//	MAIL_FROM            SES sender, e.g. "Omar Eloui <noreply@omareloui.com>";
+//	                     unset logs mails instead (credentials: the AWS default
+//	                     chain, the ECS task role in production; AWS_REGION)
 //	GEOIP                "off" to skip the IP geolocation download (analytics
 //	                     locations); otherwise kept in "geo" next to DB_PATH
 package main
@@ -38,6 +41,7 @@ import (
 	"github.com/omareloui/portfolio/internal/content"
 	"github.com/omareloui/portfolio/internal/db"
 	"github.com/omareloui/portfolio/internal/geo"
+	"github.com/omareloui/portfolio/internal/mail"
 	"github.com/omareloui/portfolio/internal/server"
 	"github.com/omareloui/portfolio/internal/uploads"
 )
@@ -150,6 +154,17 @@ func run() error {
 		defer geoDB.Close()
 	}
 
+	var mailer mail.Sender = mail.Log{}
+	if from := os.Getenv("MAIL_FROM"); from != "" {
+		ses, err := mail.NewSES(ctx, from)
+		if err != nil {
+			return fmt.Errorf("mail: %w", err)
+		}
+		mailer = ses
+	} else {
+		slog.Info("MAIL_FROM not set; emails are logged, not sent")
+	}
+
 	cfg := server.Config{
 		TrustProxy:        truthy("TRUST_PROXY"),
 		SecureCookies:     truthy("SECURE_COOKIES"),
@@ -157,6 +172,7 @@ func run() error {
 		Commit:            commit,
 		Uploads:           up,
 		Geo:               geoDB,
+		Mail:              mailer,
 	}
 	if cfg.AdminPasswordHash == "" {
 		slog.Info("ADMIN_PASSWORD_HASH not set; /admin is disabled")

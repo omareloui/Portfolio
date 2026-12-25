@@ -25,7 +25,9 @@ type attempts struct {
 
 func newLoginLimiter() *loginLimiter { return &loginLimiter{m: map[string]*attempts{}} }
 
-func (l *loginLimiter) allow(ip string) bool {
+// allow counts an attempt from ip. first is true only on the attempt that
+// crosses the limit, so a lockout is reported once per window.
+func (l *loginLimiter) allow(ip string) (ok, first bool) {
 	now := time.Now()
 	l.mu.Lock()
 	defer l.mu.Unlock()
@@ -42,7 +44,7 @@ func (l *loginLimiter) allow(ip string) bool {
 		l.m[ip] = a
 	}
 	a.n++
-	return a.n <= loginAttempts
+	return a.n <= loginAttempts, a.n == loginAttempts+1
 }
 
 func (l *loginLimiter) reset(ip string) {

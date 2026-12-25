@@ -7,6 +7,13 @@ import (
 	"github.com/omareloui/portfolio/internal/content"
 )
 
+// Contact form limits, enforced by the server too.
+const (
+	MaxContactName    = 80
+	MaxContactEmail   = 254
+	MaxContactMessage = 4000
+)
+
 // HomeExtra holds per-render data that doesn't live in the DB.
 type HomeExtra struct {
 	ResumeLabel string // e.g. "Download PDF · 87 KB"
@@ -122,6 +129,9 @@ templ Home(p Page, s *content.Snapshot, x HomeExtra) {
 					}
 					if s.Settings.Phone != "" {
 						<a class="contact__phone" dir="ltr" href={ "tel:" + s.Settings.Phone }>{ s.Settings.Phone }</a>
+					}
+					if sh("contact_form") {
+						@contactForm(p, s)
 					}
 					@socials(s.Socials)
 				}
@@ -242,4 +252,47 @@ func firstN(s []string, n int) []string {
 		return s[:n]
 	}
 	return s
+}
+
+// contactForm posts to /contact, which emails it and redirects back here with
+// ?contact=sent or ?contact_error=…; the page is cached, so the script shows it.
+templ contactForm(p Page, s *content.Snapshot) {
+	<details class="contact__more" id="contact-form">
+		<summary class="btn btn--sm">{ s.T("contact.form_toggle") }</summary>
+		<form class="contact-form" method="post" action="/contact">
+			<input type="hidden" name="lang" value={ string(p.Lang) }/>
+			<div class="field">
+				<label for="cf-name">{ s.T("contact.name") }</label>
+				<input id="cf-name" name="name" type="text" required maxlength={ strconv.Itoa(MaxContactName) } autocomplete="name"/>
+			</div>
+			<div class="field">
+				<label for="cf-email">{ s.T("contact.email") }</label>
+				<input id="cf-email" name="email" type="email" required dir="ltr" maxlength={ strconv.Itoa(MaxContactEmail) } autocomplete="email"/>
+			</div>
+			<div class="field">
+				<label for="cf-message">{ s.T("contact.message") }</label>
+				<textarea id="cf-message" name="message" required rows="4" maxlength={ strconv.Itoa(MaxContactMessage) } placeholder={ s.T("contact.message_ph") }></textarea>
+			</div>
+			<div class="hp" aria-hidden="true">
+				<label for="cf-website">{ s.T("gb.honeypot") }</label>
+				<input id="cf-website" name="website" type="text" tabindex="-1" autocomplete="off"/>
+			</div>
+			<button class="btn btn--primary" type="submit">{ s.T("contact.send") }</button>
+		</form>
+		<p class="contact-form__flash" data-contact-flash data-sent={ s.T("contact.sent") } role="status"></p>
+	</details>
+	<script>
+		(() => {
+			const q = new URLSearchParams(location.search);
+			const el = document.querySelector("[data-contact-flash]");
+			if (!el || !(q.has("contact") || q.has("contact_error"))) return;
+			if (q.get("contact_error")) { el.dataset.kind = "error"; el.textContent = q.get("contact_error"); }
+			else el.textContent = el.dataset.sent;
+			el.closest("details").open = true;
+			if (el.dataset.kind !== "error") el.parentElement.querySelector("form").hidden = true;
+			q.delete("contact"); q.delete("contact_error");
+			const rest = q.toString();
+			history.replaceState(null, "", location.pathname + (rest ? "?" + rest : "") + location.hash);
+		})();
+	</script>
 }

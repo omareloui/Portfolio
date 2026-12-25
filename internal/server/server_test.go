@@ -43,6 +43,12 @@ type env struct {
 
 func newEnv(t *testing.T, resumeURL string) *env {
 	t.Helper()
+	return newEnvWith(t, resumeURL, nil)
+}
+
+// newEnvWith lets a test adjust the server Config (e.g. set Mail).
+func newEnvWith(t *testing.T, resumeURL string, tweak func(*Config)) *env {
+	t.Helper()
 	ctx := context.Background()
 
 	d, err := db.Open(ctx, filepath.Join(t.TempDir(), "test.db"))
@@ -71,7 +77,14 @@ func newEnv(t *testing.T, resumeURL string) *env {
 	if err != nil {
 		t.Fatal(err)
 	}
-	s := New(Config{AdminPasswordHash: hash, Commit: "test-sha", Uploads: up}, d, store, as, auth.NewSessions([]byte("0123456789abcdef0123456789abcdef"), false))
+	cfg := Config{AdminPasswordHash: hash, Commit: "test-sha", Uploads: up}
+	if tweak != nil {
+		tweak(&cfg)
+	}
+	s := New(cfg, d, store, as, auth.NewSessions([]byte("0123456789abcdef0123456789abcdef"), false))
+	if s.notifier != nil {
+		go s.notifier.Run(t.Context())
+	}
 	if err := s.pages.rebuild(ctx); err != nil {
 		t.Fatal(err)
 	}

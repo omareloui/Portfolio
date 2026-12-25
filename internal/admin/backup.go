@@ -162,6 +162,7 @@ func (a *Admin) importBackup(w http.ResponseWriter, r *http.Request) {
 		}
 		slog.Info("db imported", "saved", saved)
 		a.reload(ctx)
+		a.notify("database imported", "A database was imported from "+fh.Filename+" at /admin/backup.\n\n"+requestInfo(r))
 		msg := "Database restored."
 		if saved != "" {
 			msg += " The previous one was saved as " + saved + "."
@@ -308,6 +309,7 @@ func (a *Admin) restoreSaved(w http.ResponseWriter, r *http.Request) {
 	}
 	slog.Info("db switched", "from", p, "saved", saved)
 	a.reload(ctx)
+	a.notify("database switched", "The database was switched to the saved copy "+filepath.Base(p)+".\n\n"+requestInfo(r))
 	redirectFlash(w, r, "/admin/backup", "ok", "Switched to "+filepath.Base(p)+". The previous database was saved as "+filepath.Base(saved)+".")
 }
 

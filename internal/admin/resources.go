@@ -364,6 +364,9 @@ var SettingKeys = []Field{
 	{Group: "Home", Col: "now_updated", Label: "“Now” updated", Kind: Month, Hint: "YYYY-MM, e.g. 2026-12"},
 	{Group: "Home", Col: "resume_url", Label: "Resume PDF URL", Kind: URL, Opt: true, Hint: "Fetched hourly and served at /resume."},
 	{Group: "Personal", Col: "tinker_images", Label: "Tinkering photos", Kind: Images, Upload: "tinker", Opt: true, Hint: "Personal page's tinkering card. Upload photos or paste paths, one per line; the first shows, clicking opens them all. Empty shows a placeholder."},
+	{Group: "Notifications", Col: "notify_email", Label: "Send emails to", Kind: Text, Opt: true, Hint: "Contact form messages and alerts. Empty uses the contact email. Must be an @omareloui.com address while SES is in its sandbox."},
+	{Group: "Notifications", Col: "notify_guestbook", Label: "Email me new guestbook notes", Kind: Bool},
+	{Group: "Notifications", Col: "notify_admin", Label: "Email me admin alerts", Kind: Bool, Hint: "Logins, lockouts after too many wrong passwords, and database imports or restores."},
 	{Group: "Languages", Col: "lang_es_disabled", Label: "Disable Spanish", Kind: Bool, Hint: "/es pages redirect to English and the language drops out of the switcher, hreflang and sitemap. Translations are kept."},
 	{Group: "Languages", Col: "lang_ar_disabled", Label: "Disable Arabic", Kind: Bool, Hint: "/ar pages redirect to English and the language drops out of the switcher, hreflang and sitemap. Translations are kept."},
 }

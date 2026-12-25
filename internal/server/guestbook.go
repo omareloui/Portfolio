@@ -117,6 +117,11 @@ func (s *Server) handleSign(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	s.track(w, r, analytics.Sign, gbPath, "", "")
+	if !s.sessions.IsAdmin(r) && s.store.Get(i18n.EN).Settings.NotifyGuestbook {
+		s.notifier.Notify("New guestbook note from "+name,
+			name+" wrote:\n\n"+msg+"\n\nhttps://omareloui.com/guestbook#note-"+strconv.FormatInt(id, 10)+
+				"\n\nHide or delete it at https://omareloui.com/admin/guestbook/"+strconv.FormatInt(id, 10)+"\n")
+	}
 	if err := s.store.Reload(ctx); err != nil {
 		slog.Error("reload after sign", "err", err)
 	}

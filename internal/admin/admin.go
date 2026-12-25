@@ -34,6 +34,8 @@ type Config struct {
 	OnError      func(http.ResponseWriter, *http.Request, error)
 	Resume       ResumeCache    // optional
 	Uploads      *uploads.Store // optional; image fields take paths only without it
+	// Notify emails the owner an alert (optional): logins, lockouts, restores.
+	Notify func(subject, text string)
 }
 
 // ResumeCache is the server's in-memory copy of the resume PDF.
@@ -142,7 +144,10 @@ func (a *Admin) loginPage(w http.ResponseWriter, r *http.Request) {
 
 func (a *Admin) loginPost(w http.ResponseWriter, r *http.Request) {
 	ip := a.cfg.ClientIP(r)
-	if !a.login.allow(ip) {
+	if ok, first := a.login.allow(ip); !ok {
+		if first {
+			a.notify("login locked out", fmt.Sprintf("%d wrong passwords from %s; further attempts from it are refused for %s.\n\n%s", loginAttempts, ip, loginWindow, requestInfo(r)))
+		}
 		redirectFlash(w, r, "/admin/login", "err", "Too many attempts. Wait a few minutes.")
 		return
 	}
@@ -155,7 +160,20 @@ func (a *Admin) loginPost(w http.ResponseWriter, r *http.Request) {
 	}
 	a.login.reset(ip)
 	a.cfg.Sessions.Login(w)
+	a.notify("new login", "Someone logged in to /admin from "+ip+". If it wasn't you, change the admin password and SESSION_KEY.\n\n"+requestInfo(r))
 	http.Redirect(w, r, "/admin", http.StatusSeeOther)
+}
+
+// notify sends an alert through cfg.Notify, when set.
+func (a *Admin) notify(subject, text string) {
+	if a.cfg.Notify != nil {
+		a.cfg.Notify(subject, text)
+	}
+}
+
+// requestInfo describes who sent r, for alerts.
+func requestInfo(r *http.Request) string {
+	return "Time: " + time.Now().UTC().Format(time.RFC1123) + "\nUser agent: " + r.UserAgent() + "\n"
 }
 
 func (a *Admin) logout(w http.ResponseWriter, r *http.Request) {

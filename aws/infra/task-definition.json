@@ -7,6 +7,7 @@
     "operatingSystemFamily": "LINUX"
   },
   "executionRoleArn": "arn:aws:iam::__ACCOUNT__:role/ecsTaskExecutionRole",
+  "taskRoleArn": "arn:aws:iam::__ACCOUNT__:role/portfolio-task-role",
   "containerDefinitions": [
     {
       "name": "portfolio-container",
@@ -20,7 +21,9 @@
         { "name": "DB_PATH", "value": "/data/portfolio.db" },
         { "name": "TRUST_PROXY", "value": "1" },
         { "name": "SECURE_COOKIES", "value": "1" },
-        { "name": "GOMEMLIMIT", "value": "24MiB" }
+        { "name": "GOMEMLIMIT", "value": "24MiB" },
+        { "name": "AWS_REGION", "value": "__REGION__" },
+        { "name": "MAIL_FROM", "value": "Omar Eloui <noreply@omareloui.com>" }
       ],
       "secrets": [
         { "name": "ADMIN_PASSWORD_HASH", "valueFrom": "arn:aws:ssm:__REGION__:__ACCOUNT__:parameter/portfolio/ADMIN_PASSWORD_HASH" },

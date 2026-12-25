@@ -26,6 +26,9 @@ var migration003 string
 //go:embed migrations/004_hidden.sql
 var migration004 string
 
+//go:embed migrations/005_notify.sql
+var migration005 string
+
 //go:embed seed.sql
 var seedSQL string
 
@@ -115,6 +118,7 @@ var migrations = []string{
 	migration002,
 	migration003,
 	migration004,
+	migration005,
 }
 
 func migrate(ctx context.Context, w *sql.DB) error {

@@ -1,6 +1,7 @@
 #!/usr/bin/env bash
 # Creates (or completes) the portfolio's part of the pantheon host: ECR
-# repository, log group, secrets, task definition and service. The host itself (instance, data
+# repository, log group, secrets, SES sending identity, task role, task
+# definition and service. The host itself (instance, data
 # volume, Caddy, snapshots) is in the pantheon repo: run its host/up.sh first.
 # Safe to re-run.
 #
@@ -22,6 +23,10 @@ DESIRED="${DESIRED:-1}"
 CLUSTER=pantheon
 SERVICE=portfolio-service
 FAMILY=portfolio-task
+DOMAIN=omareloui.com
+MAIL_FROM_DOMAIN=mail.$DOMAIN
+SENDER=noreply@$DOMAIN
+TASK_ROLE=portfolio-task-role
 
 export AWS_REGION="$REGION" AWS_PAGER=""
 ACCOUNT=$(aws sts get-caller-identity --query Account --output text)
@@ -63,6 +68,54 @@ aws iam put-role-policy --role-name ecsTaskExecutionRole --policy-name portfolio
       \"Effect\": \"Allow\",
       \"Action\": \"ssm:GetParameters\",
       \"Resource\": \"arn:aws:ssm:$REGION:$ACCOUNT:parameter/portfolio/*\"
+    }]
+  }"
+
+# --- SES: the domain identity the site sends from ---------------------------
+# DNS lives at the registrar (Namecheap), not Route 53: the records to add are
+# printed below. While the account is in the SES sandbox, mail can only go to
+# verified identities, i.e. @omareloui.com addresses, which is all the site needs.
+if ! aws sesv2 get-email-identity --email-identity "$DOMAIN" >/dev/null 2>&1; then
+  log "Creating the SES identity $DOMAIN"
+  aws sesv2 create-email-identity --email-identity "$DOMAIN" \
+    --dkim-signing-attributes NextSigningKeyLength=RSA_2048_BIT >/dev/null
+fi
+aws sesv2 put-email-identity-mail-from-attributes --email-identity "$DOMAIN" \
+  --mail-from-domain "$MAIL_FROM_DOMAIN" --behavior-on-mx-failure USE_DEFAULT_VALUE
+
+read -r VERIFIED DKIM_STATUS MAIL_FROM_STATUS < <(aws sesv2 get-email-identity --email-identity "$DOMAIN" \
+  --query '[VerifiedForSendingStatus, DkimAttributes.Status, MailFromAttributes.MailFromDomainStatus]' --output text)
+if [ "$VERIFIED" != "True" ] || [ "$DKIM_STATUS" != "SUCCESS" ] || [ "$MAIL_FROM_STATUS" != "SUCCESS" ]; then
+  log "SES $DOMAIN not verified yet (DKIM $DKIM_STATUS, MAIL FROM $MAIL_FROM_STATUS); DNS records at the registrar:"
+  for tok in $(aws sesv2 get-email-identity --email-identity "$DOMAIN" --query 'DkimAttributes.Tokens' --output text); do
+    printf '  CNAME  %-46s %s\n' "$tok._domainkey" "$tok.dkim.amazonses.com"
+  done
+  printf '  MX     %-46s %s\n' "${MAIL_FROM_DOMAIN%."$DOMAIN"}" "10 feedback-smtp.$REGION.amazonses.com"
+  printf '  TXT    %-46s %s\n' "${MAIL_FROM_DOMAIN%."$DOMAIN"}" "v=spf1 include:amazonses.com -all"
+  printf '  TXT    %-46s %s\n' "_dmarc" "v=DMARC1; p=none; rua=mailto:contact@$DOMAIN"
+fi
+
+# --- IAM: the task role sends mail as $SENDER only ---------------------------
+if ! aws iam get-role --role-name "$TASK_ROLE" >/dev/null 2>&1; then
+  log "Creating the task role $TASK_ROLE"
+  aws iam create-role --role-name "$TASK_ROLE" --description "portfolio-task at runtime" \
+    --assume-role-policy-document '{
+      "Version": "2012-10-17",
+      "Statement": [{
+        "Effect": "Allow",
+        "Principal": { "Service": "ecs-tasks.amazonaws.com" },
+        "Action": "sts:AssumeRole"
+      }]
+    }' >/dev/null
+fi
+aws iam put-role-policy --role-name "$TASK_ROLE" --policy-name portfolio-ses-send \
+  --policy-document "{
+    \"Version\": \"2012-10-17\",
+    \"Statement\": [{
+      \"Effect\": \"Allow\",
+      \"Action\": \"ses:SendEmail\",
+      \"Resource\": \"arn:aws:ses:$REGION:$ACCOUNT:identity/$DOMAIN\",
+      \"Condition\": { \"StringEquals\": { \"ses:FromAddress\": \"$SENDER\" } }
     }]
   }"
 

@@ -26,6 +26,10 @@ type Settings struct {
 	ContactEmail string
 	Phone        string
 	JobTitle     string
+	// NotifyEmail receives the site's emails ("" falls back to ContactEmail).
+	NotifyEmail     string
+	NotifyGuestbook bool // email on each new guestbook note
+	NotifyAdmin     bool // email on admin logins, lockouts and restores
 	// PersonalDisabled takes /personal offline and hides links to it.
 	PersonalDisabled bool
 	// Hidden holds the tiles (Tiles keys) turned off from the admin.
@@ -42,6 +46,14 @@ type Settings struct {
 // LangEnabled reports whether pages in l are served.
 func (s Settings) LangEnabled(l i18n.Lang) bool {
 	return slices.Contains(s.Langs, l)
+}
+
+// MailTo is where the site's emails go: NotifyEmail, else ContactEmail.
+func (s Settings) MailTo() string {
+	if s.NotifyEmail != "" {
+		return s.NotifyEmail
+	}
+	return s.ContactEmail
 }
 
 // Shown reports whether a tile (a Tiles key) is on.
@@ -62,6 +74,7 @@ var Tiles = []Tile{
 	{Key: "projects", Page: "Home", Label: "Projects"},
 	{Key: "stack", Page: "Home", Label: "Tech stack"},
 	{Key: "contact", Page: "Home", Label: "Contact", Hint: "Also drops the hero's “get in touch” button."},
+	{Key: "contact_form", Page: "Home", Label: "Contact form", Hint: "The message form on the contact card; POST /contact returns 404."},
 	{Key: "hobbies", Page: "Personal", Label: "Hobbies"},
 	{Key: "greetings", Page: "Personal", Label: "Greetings", Hint: "The typed greeting in the hero and the marquee."},
 	{Key: "setup", Page: "Personal", Label: "Setup"},
@@ -356,6 +369,12 @@ func (r *rows) localize(l i18n.Lang) *Snapshot {
 			s.Settings.Phone = kv.Value
 		case "job_title":
 			s.Settings.JobTitle = v
+		case "notify_email":
+			s.Settings.NotifyEmail = strings.TrimSpace(kv.Value)
+		case "notify_guestbook":
+			s.Settings.NotifyGuestbook = kv.Value == "1"
+		case "notify_admin":
+			s.Settings.NotifyAdmin = kv.Value == "1"
 		case "personal_disabled":
 			s.Settings.PersonalDisabled = kv.Value == "1"
 		case "tinker_images":
