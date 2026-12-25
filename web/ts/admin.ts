@@ -1,7 +1,8 @@
 // Admin-only enhancements, loaded by the admin pages alone. Every form works
 // without this script; it only lists the files picked in an upload control
 // (with image previews), lets files be dropped onto it, and adds a filter to
-// the library of uploaded images.
+// the library of uploaded images. On the social preview page it also keeps
+// the link-card previews in step with the form.
 
 const fmtSize = (n: number): string =>
   n < 1024 ? `${n} B` : n < 1024 * 1024 ? `${(n / 1024).toFixed(0)} KB` : `${(n / 1024 / 1024).toFixed(1)} MB`;
@@ -446,3 +447,97 @@ function initSortable(body: HTMLTableSectionElement): void {
 }
 
 document.querySelectorAll<HTMLTableSectionElement>("tbody[data-sortable]").forEach(initSortable);
+
+// ---- Social preview ------------------------------------------------------
+// Fills the link-card previews from the form as it is edited, in the
+// previewed language (empty translations fall back to English, as on the
+// site), and counts the characters of titles and descriptions.
+
+function initSocial(root: HTMLElement): void {
+  const form = document.querySelector<HTMLFormElement>("[data-og-form]");
+  const cards = root.querySelector<HTMLElement>("[data-og-cards]");
+  if (!form || !cards) return;
+  const titleKey = root.dataset.ogTitleKey ?? "";
+  const descKey = root.dataset.ogDescKey ?? "";
+  const defaultImage = root.dataset.ogDefaultImage ?? "";
+  let lang = root.dataset.ogLang ?? "en";
+  let fileURL = "";
+
+  const input = (name: string): HTMLInputElement | HTMLTextAreaElement | null =>
+    form.querySelector<HTMLInputElement | HTMLTextAreaElement>(`[name="${CSS.escape(name)}"]`);
+  const text = (key: string): string => {
+    const own = lang === "en" ? "" : (input(`${key}_${lang}`)?.value.trim() ?? "");
+    return own || (input(key)?.value.trim() ?? "");
+  };
+  const image = (): string => {
+    const file = form.querySelector<HTMLInputElement>('input[type="file"][name="upload-og_image"]')?.files?.[0];
+    if (fileURL) URL.revokeObjectURL(fileURL);
+    fileURL = file ? URL.createObjectURL(file) : "";
+    if (fileURL) return fileURL;
+    const picked = form.querySelectorAll<HTMLInputElement>('input[name="pick-og_image"]:checked');
+    if (picked.length > 0) return picked[picked.length - 1].value;
+    return input("og_image")?.value.trim() || defaultImage;
+  };
+
+  const render = (): void => {
+    const vals: Record<string, string> = {
+      title: text(titleKey),
+      description: text(descKey),
+      site: text("site.og_site_name"),
+    };
+    cards.querySelectorAll<HTMLElement>("[data-og]").forEach((el) => {
+      const k = el.dataset.og ?? "";
+      if (k in vals) el.textContent = vals[k];
+    });
+    const src = image();
+    const alt = text("site.og_image_alt");
+    cards.querySelectorAll<HTMLImageElement>('img[data-og="image"]').forEach((img) => {
+      if (img.getAttribute("src") !== src) img.src = src;
+      img.alt = alt;
+    });
+  };
+
+  // Character counters under every title / description input.
+  const limits: [string, number][] = [
+    [titleKey, 60],
+    [descKey, 160],
+  ];
+  for (const [key, max] of limits) {
+    for (const suffix of ["", "_es", "_ar"]) {
+      const el = input(key + suffix);
+      if (!el) continue;
+      const count = document.createElement("span");
+      count.className = "field__count";
+      count.setAttribute("aria-live", "polite");
+      const update = (): void => {
+        const n = [...el.value.trim()].length;
+        count.textContent = `${n} / ${max}`;
+        count.toggleAttribute("data-over", n > max);
+      };
+      el.addEventListener("input", update);
+      el.after(count);
+      update();
+    }
+  }
+
+  // Switching the preview language keeps unsaved edits.
+  root.querySelectorAll<HTMLAnchorElement>("[data-og-lang-link]").forEach((a) => {
+    a.addEventListener("click", (e) => {
+      e.preventDefault();
+      lang = a.dataset.ogLangLink ?? "en";
+      root.querySelectorAll("[data-og-lang-link]").forEach((b) => b.removeAttribute("aria-current"));
+      a.setAttribute("aria-current", "page");
+      cards.lang = lang;
+      cards.dir = lang === "ar" ? "rtl" : "ltr";
+      history.replaceState(null, "", a.href);
+      form.action = a.href; // come back to the same language after saving
+      render();
+    });
+  });
+
+  form.addEventListener("input", render);
+  form.addEventListener("change", render);
+  render();
+}
+
+document.querySelectorAll<HTMLElement>("[data-og-preview]").forEach(initSocial);

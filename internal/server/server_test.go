@@ -1409,3 +1409,69 @@ func TestAdminReorderAndToggle(t *testing.T) {
 		t.Error("list missing drag handle or toggle")
 	}
 }
+
+func TestAdminSocialPreview(t *testing.T) {
+	e := newEnv(t, "")
+	c := e.client()
+	if res, _ := e.do(c, "GET", "/admin/social", nil, nil); res.Header.Get("Location") != "/admin/login" {
+		t.Fatal("social preview should need a login")
+	}
+	e.do(c, "POST", "/admin/login", url.Values{"password": {testPassword}}, nil)
+
+	_, page := e.do(c, "GET", "/admin/social?page=/guestbook&lang=es", nil, nil)
+	for _, want := range []string{`data-og-preview`, `name="guestbook.title_es"`, `name="site.og_image_alt"`, `name="upload-og_image"`, `og:type&#34; content=&#34;website`} {
+		if !strings.Contains(page, want) {
+			t.Errorf("social page missing %q", want)
+		}
+	}
+
+	form := map[string]string{
+		"site.title": "Omar | Engineer", "site.title_es": "Omar | Ingeniero", "site.title_ar": "",
+		"site.description": "Hello there.", "site.description_es": "", "site.description_ar": "",
+		"site.og_site_name": "Omar", "site.og_site_name_es": "", "site.og_site_name_ar": "",
+		"site.og_image_alt": "My face", "site.og_image_alt_es": "", "site.og_image_alt_ar": "",
+		"og_image": "",
+	}
+	res, _ := e.multipart(c, "/admin/social?page=/", form, map[string][][]byte{"upload-og_image": {testPNG(t, 6)}})
+	if loc := res.Header.Get("Location"); !strings.Contains(loc, "ok=") || !strings.Contains(loc, "page=%2F") {
+		t.Fatalf("social save: %d %q", res.StatusCode, loc)
+	}
+	var img string
+	e.db.R.QueryRow(`SELECT value FROM settings WHERE key = 'og_image'`).Scan(&img)
+	if !strings.HasPrefix(img, "/uploads/og/") {
+		t.Fatalf("og_image = %q", img)
+	}
+
+	_, home := e.do(e.client(), "GET", "/", nil, nil)
+	for _, want := range []string{
+		`<meta property="og:title" content="Omar | Engineer">`,
+		`<meta property="og:type" content="profile">`,
+		`<meta property="og:description" content="Hello there.">`,
+		`<meta property="og:site_name" content="Omar">`,
+		`<meta property="og:image" content="https://omareloui.com` + img + `">`,
+		`<meta property="og:image:alt" content="My face">`,
+		`<meta property="og:image:type" content="image/png">`,
+	} {
+		if !strings.Contains(home, want) {
+			t.Errorf("home missing %s", want)
+		}
+	}
+	if strings.Contains(home, "og:image:width") {
+		t.Error("a custom image has no known size")
+	}
+	// Empty translations fall back to English; filled ones win.
+	_, es := e.do(e.client(), "GET", "/es", nil, nil)
+	if !strings.Contains(es, `<meta property="og:title" content="Omar | Ingeniero">`) || !strings.Contains(es, `<meta property="og:description" content="Hello there.">`) {
+		t.Error("/es should use its own title and fall back to the English description")
+	}
+	_, gb := e.do(e.client(), "GET", "/guestbook", nil, nil)
+	if !strings.Contains(gb, `<meta property="og:type" content="website">`) || strings.Contains(gb, "profile:") {
+		t.Error("guestbook should be a website, without profile tags")
+	}
+
+	// A missing required English title is refused.
+	form["site.title"] = ""
+	if res, _ := e.multipart(c, "/admin/social?page=/", form, nil); !strings.Contains(res.Header.Get("Location"), "err=") {
+		t.Errorf("empty title should fail, got %q", res.Header.Get("Location"))
+	}
+}

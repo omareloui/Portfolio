@@ -435,6 +435,7 @@ var Nav = func() []NavGroup {
 		if page == "Site" {
 			g.Links = append(g.Links, NavLink{Title: "Settings", URL: "/admin/settings", Slug: "settings"})
 			g.Links = append(g.Links, NavLink{Title: "Visibility", URL: "/admin/visibility", Slug: "visibility"})
+			g.Links = append(g.Links, NavLink{Title: "Social preview", URL: "/admin/social", Slug: "social"})
 		}
 		for _, r := range Resources {
 			if r.Page == page {

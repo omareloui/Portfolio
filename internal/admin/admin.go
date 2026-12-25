@@ -63,6 +63,8 @@ func New(cfg Config) *Admin {
 	m.HandleFunc("POST /admin/settings/resume", a.authed(a.refreshResume))
 	m.HandleFunc("GET /admin/visibility", a.authed(a.visibilityPage))
 	m.HandleFunc("POST /admin/visibility", a.authed(a.visibilityPost))
+	m.HandleFunc("GET /admin/social", a.authed(a.socialPage))
+	m.HandleFunc("POST /admin/social", a.authed(a.socialPost))
 	m.HandleFunc("GET /admin/backup", a.authed(a.backupPage))
 	m.HandleFunc("GET /admin/backup/download", a.authed(a.downloadBackup))
 	m.HandleFunc("POST /admin/backup/import", a.authed(a.importBackup))

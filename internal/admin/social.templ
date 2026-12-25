@@ -1,0 +1,127 @@
+package admin
+
+import (
+	"github.com/omareloui/portfolio/internal/i18n"
+	"github.com/omareloui/portfolio/internal/view"
+)
+
+// Social edits and previews how links to the site look when shared. The
+// previews show what is saved; the admin script updates them as you type.
+// They approximate each app's card, which changes over time.
+templ Social(c Chrome, v SocialView, msg, kind string) {
+	@adminFrame(c, "Social preview", "social", msg, kind, nil) {
+		<p class="field__hint">How a link to each page looks when shared. Apps cache a link's preview, often for days: after saving, refresh it with the app's own tool (Facebook Sharing Debugger, LinkedIn Post Inspector, Telegram's @WebpageBot).</p>
+		<nav class="admin-ranges" aria-label="Page">
+			for _, p := range v.Pages {
+				<a class="btn btn--sm" href={ templ.SafeURL(socialURL(p, v.Lang)) } aria-current={ cur(v.Page.Path, p.Path) }>{ p.Name }</a>
+			}
+		</nav>
+		<div class="social">
+			<form class="admin-form social__form" method="post" action={ templ.SafeURL(socialURL(v.Page, v.Lang)) } enctype="multipart/form-data" data-og-form>
+				<fieldset class="admin-fieldset">
+					<legend>{ v.Page.Name } page</legend>
+					for _, f := range v.Fields {
+						@field(f, v.Vals)
+					}
+				</fieldset>
+				<fieldset class="admin-fieldset">
+					<legend>Every page</legend>
+					for _, f := range v.Shared {
+						@field(f, v.Vals)
+					}
+				</fieldset>
+				<div class="admin-form__foot">
+					<button class="btn btn--primary" type="submit">Save</button>
+				</div>
+			</form>
+			<section
+				class="social__previews"
+				aria-label="Previews"
+				data-og-preview
+				data-og-lang={ string(v.Lang) }
+				data-og-title-key={ v.Page.TitleKey }
+				data-og-desc-key={ v.Page.DescKey }
+				data-og-default-image={ view.DefaultOGImage }
+			>
+				<nav class="admin-ranges" aria-label="Preview language">
+					for _, l := range i18n.All {
+						<a class="btn btn--sm" href={ templ.SafeURL(socialURL(v.Page, l)) } aria-current={ cur(string(v.Lang), string(l)) } data-og-lang-link={ string(l) }>{ l.Name() }</a>
+					}
+				</nav>
+				<div class="social__cards" lang={ v.Lang.HTMLLang() } dir={ v.Lang.Dir() } data-og-cards>
+					@ogCard("X", "og-x") {
+						<div class="og-x__media">
+							@ogImage(v)
+							<span class="og-x__title" data-og="title">{ v.OG.Title }</span>
+						</div>
+						<p class="og-x__from">From <span data-og="host">{ v.OG.Host }</span></p>
+					}
+					@ogCard("Telegram", "og-tg") {
+						<div class="og-tg__bubble">
+							<p class="og-tg__link" dir="ltr">{ v.OG.URL }</p>
+							<div class="og-tg__embed">
+								<p class="og-tg__site" data-og="site">{ v.OG.SiteName }</p>
+								<p class="og-tg__title" data-og="title">{ v.OG.Title }</p>
+								<p class="og-tg__desc" data-og="description">{ v.OG.Description }</p>
+								@ogImage(v)
+							</div>
+						</div>
+					}
+					@ogCard("WhatsApp", "og-wa") {
+						<div class="og-wa__bubble">
+							<div class="og-wa__embed">
+								@ogImage(v)
+								<div class="og-wa__text">
+									<p class="og-wa__title" data-og="title">{ v.OG.Title }</p>
+									<p class="og-wa__desc" data-og="description">{ v.OG.Description }</p>
+									<p class="og-wa__host" data-og="host">{ v.OG.Host }</p>
+								</div>
+							</div>
+							<p class="og-wa__link" dir="ltr">{ v.OG.URL }</p>
+						</div>
+					}
+					@ogCard("Discord", "og-dc") {
+						<div class="og-dc__embed">
+							<p class="og-dc__site" data-og="site">{ v.OG.SiteName }</p>
+							<p class="og-dc__title" data-og="title">{ v.OG.Title }</p>
+							<p class="og-dc__desc" data-og="description">{ v.OG.Description }</p>
+							@ogImage(v)
+						</div>
+					}
+					@ogCard("Facebook", "og-fb") {
+						@ogImage(v)
+						<div class="og-fb__text">
+							<p class="og-fb__host" data-og="host">{ v.OG.Host }</p>
+							<p class="og-fb__title" data-og="title">{ v.OG.Title }</p>
+							<p class="og-fb__desc" data-og="description">{ v.OG.Description }</p>
+						</div>
+					}
+					@ogCard("LinkedIn", "og-li") {
+						@ogImage(v)
+						<div class="og-li__text">
+							<p class="og-li__title" data-og="title">{ v.OG.Title }</p>
+							<p class="og-li__host" data-og="host">{ v.OG.Host }</p>
+						</div>
+					}
+				</div>
+				<details class="social__tags">
+					<summary>Saved tags ({ v.Lang.Name() })</summary>
+					<pre dir="ltr"><code>{ v.Tags }</code></pre>
+				</details>
+			</section>
+		</div>
+	}
+}
+
+templ ogCard(app, class string) {
+	<figure class="og-card">
+		<figcaption class="og-card__app">{ app }</figcaption>
+		<div class={ "og-card__body", class }>
+			{ children... }
+		</div>
+	</figure>
+}
+
+templ ogImage(v SocialView) {
+	<img class="og-img" src={ v.Image } alt={ v.OG.ImageAlt } loading="lazy" decoding="async" data-og="image"/>
+}
