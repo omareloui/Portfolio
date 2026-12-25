@@ -20,6 +20,7 @@ templ Guestbook(p Page, s *content.Snapshot) {
 				<p class="gb-hero__lead">{ s.T("gb.lead") }</p>
 				<form class="gb-form" method="post" action="/guestbook" id="sign">
 					<input type="hidden" name="lang" value={ string(p.Lang) }/>
+					<input type="hidden" name="t" data-sign-token/>
 					<div class="field">
 						<label for="gb-name">{ s.T("gb.name") }</label>
 						<input id="gb-name" name="name" type="text" required maxlength={ strconv.Itoa(MaxNameLen) } autocomplete="nickname" placeholder={ s.T("gb.name_ph") }/>

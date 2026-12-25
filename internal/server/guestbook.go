@@ -1,6 +1,7 @@
 package server
 
 import (
+	"crypto/hmac"
 	"crypto/rand"
 	"database/sql"
 	"encoding/hex"
@@ -22,9 +23,12 @@ import (
 )
 
 const (
-	voterCookie     = "gbv"
-	signsPerHour    = 3
-	maxLinksPerNote = 1
+	voterCookie  = "gbv"
+	signsPerHour = 3
+	// A form token younger than this was filled by a bot, not a person.
+	minSignDelay = 3 * time.Second
+	// Older than this, the tab sat open too long; ask for a reload.
+	maxSignAge = 24 * time.Hour
 )
 
 // Note colors, picked server-side so visitors can't inject CSS.
@@ -92,9 +96,25 @@ func (s *Server) handleSign(w http.ResponseWriter, r *http.Request) {
 	case utf8.RuneCountInString(msg) > view.MaxMessageLen:
 		s.gbRedirect(w, r, lang, "gb.err_message", "n", strconv.Itoa(view.MaxMessageLen))
 		return
-	case strings.Count(strings.ToLower(msg), "http") > maxLinksPerNote || strings.Contains(strings.ToLower(name), "http"):
-		s.gbRedirect(w, r, lang, "gb.err_links")
+	case hasLink(name) || hasLink(msg):
+		s.gbRedirect(w, r, lang, "gb.err_no_links")
 		return
+	}
+
+	// The page is cached, so its load time comes from a signed token the
+	// page's JS fetches and drops into the form. No token: a bot posting
+	// straight to the endpoint (or JS off). Too young: a bot filling the
+	// form instantly, so pretend it worked like the honeypot does.
+	if !s.sessions.IsAdmin(r) {
+		age, ok := s.signTokenAge(r.PostForm.Get("t"))
+		switch {
+		case !ok || age > maxSignAge:
+			s.gbRedirect(w, r, lang, "gb.err_token")
+			return
+		case age < minSignDelay:
+			http.Redirect(w, r, gbPath+"?signed=1", http.StatusSeeOther)
+			return
+		}
 	}
 
 	ctx := r.Context()
@@ -128,10 +148,36 @@ func (s *Server) handleSign(w http.ResponseWriter, r *http.Request) {
 	http.Redirect(w, r, gbPath+"?signed=1#note-"+strconv.FormatInt(id, 10), http.StatusSeeOther)
 }
 
+// hasLink reports whether s looks like it carries a URL.
+func hasLink(s string) bool {
+	s = strings.ToLower(s)
+	return strings.Contains(s, "http") || strings.Contains(s, "://") || strings.Contains(s, "www.")
+}
+
+// signToken stamps when the guestbook page was loaded: "<unix ms>.<mac>".
+func (s *Server) signToken(at time.Time) string {
+	ts := strconv.FormatInt(at.UnixMilli(), 10)
+	return ts + "." + s.sessions.MAC("gbt:"+ts)
+}
+
+// signTokenAge checks a token from signToken and returns how old it is.
+func (s *Server) signTokenAge(tok string) (time.Duration, bool) {
+	ts, mac, ok := strings.Cut(tok, ".")
+	if !ok || !hmac.Equal([]byte(mac), []byte(s.sessions.MAC("gbt:"+ts))) {
+		return 0, false
+	}
+	ms, err := strconv.ParseInt(ts, 10, 64)
+	if err != nil {
+		return 0, false
+	}
+	return time.Since(time.UnixMilli(ms)), true
+}
+
 type heartState struct {
 	Counts map[string]int64 `json:"counts"`
 	Mine   []int64          `json:"mine"`
 	Owner  []int64          `json:"owner"`
+	Token  string           `json:"t"`
 }
 
 // handleHearts returns live counts. The guestbook page itself is cached, so
@@ -143,7 +189,7 @@ func (s *Server) handleHearts(w http.ResponseWriter, r *http.Request) {
 		s.serverError(w, r, err)
 		return
 	}
-	st := heartState{Counts: make(map[string]int64, len(rows)), Mine: []int64{}, Owner: []int64{}}
+	st := heartState{Counts: make(map[string]int64, len(rows)), Mine: []int64{}, Owner: []int64{}, Token: s.signToken(time.Now())}
 	for _, row := range rows {
 		st.Counts[strconv.FormatInt(row.ID, 10)] = row.Hearts
 		if row.OwnerHearted != 0 {

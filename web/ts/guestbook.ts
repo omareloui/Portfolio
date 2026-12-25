@@ -1,14 +1,16 @@
 import { fill } from "./ui";
 
 // Guestbook: live heart counts + progressive-enhanced heart toggling.
-// Everything works without JS (plain form POSTs); this just avoids reloads
-// and patches the counts, since the page itself is served from a cache.
+// Hearts work without JS (plain form POSTs); this just avoids reloads and
+// patches the counts, since the page itself is served from a cache. Signing
+// needs the load-time token that comes back with the counts.
 
-type HeartState = { counts: Record<string, number>; mine: number[]; owner: number[] };
+type HeartState = { counts: Record<string, number>; mine: number[]; owner: number[]; t: string };
 
 export function initGuestbook() {
   const notes = document.querySelectorAll<HTMLElement>(".note[data-id]");
-  if (!notes.length) return;
+  const token = document.querySelector<HTMLInputElement>("[data-sign-token]");
+  if (!notes.length && !token) return;
 
   const byId = new Map<string, HTMLElement>();
   notes.forEach(n => byId.set(n.dataset.id!, n));
@@ -32,6 +34,7 @@ export function initGuestbook() {
     .then(r => (r.ok ? (r.json() as Promise<HeartState>) : null))
     .then(state => {
       if (!state) return;
+      if (token) token.value = state.t;
       const mine = new Set(state.mine.map(String));
       const owner = new Set(state.owner.map(String));
       byId.forEach((_, id) => apply(id, state.counts[id] ?? 0, mine.has(id), owner.has(id)));

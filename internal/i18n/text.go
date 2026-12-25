@@ -287,6 +287,8 @@ var Defaults = map[string]Text{
 	"gb.err_name":     {EN: "That name is a bit long.", ES: "Ese nombre es un poco largo.", AR: "الاسم ده طويل شوية."},
 	"gb.err_message":  {Note: "{n} = max characters", EN: "Keep it under {n} characters.", ES: "Que no pase de {n} caracteres.", AR: "خليها أقل من {n} حرف."},
 	"gb.err_links":    {EN: "Too many links in there.", ES: "Hay demasiados enlaces.", AR: "فيها لينكات كتير."},
+	"gb.err_no_links": {EN: "No links in notes, please.", ES: "Sin enlaces en las notas, por favor.", AR: "من غير لينكات في الرسايل لو سمحت."},
+	"gb.err_token":    {EN: "Couldn't send that. Reload the page (with JavaScript on) and try again.", ES: "No se pudo enviar. Recarga la página (con JavaScript activado) e inténtalo de nuevo.", AR: "مقدرناش نبعتها. اعمل ريلود للصفحة (والجافاسكريبت شغّال) وجرّب تاني."},
 	"gb.err_rate":     {EN: "You've signed a lot already. Try again in an hour.", ES: "Ya firmaste bastante. Inténtalo de nuevo en una hora.", AR: "إنت كتبت كتير خلاص. جرّب تاني كمان ساعة."},
 
 	// ---- 404 ----

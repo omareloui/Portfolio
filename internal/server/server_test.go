@@ -41,6 +41,9 @@ type env struct {
 	uploads *uploads.Store
 }
 
+// signToken is a guestbook form token from a page loaded a minute ago.
+func (e *env) signToken() string { return e.srv.signToken(time.Now().Add(-time.Minute)) }
+
 func newEnv(t *testing.T, resumeURL string) *env {
 	t.Helper()
 	return newEnvWith(t, resumeURL, nil)
@@ -221,7 +224,7 @@ func TestI18nPages(t *testing.T) {
 	if loc.Path != "/ar/guestbook" || loc.Query().Get("error") != "اسم ورسالة الاتنين لو سمحت." {
 		t.Errorf("ar guestbook error: %s", res.Header.Get("Location"))
 	}
-	res, _ = e.do(c, "POST", "/guestbook", url.Values{"lang": {"es"}, "name": {"Ana"}, "message": {"¡Hola!"}}, nil)
+	res, _ = e.do(c, "POST", "/guestbook", url.Values{"lang": {"es"}, "name": {"Ana"}, "message": {"¡Hola!"}, "t": {e.signToken()}}, nil)
 	if !strings.HasPrefix(res.Header.Get("Location"), "/es/guestbook?signed=1") {
 		t.Errorf("es sign: %s", res.Header.Get("Location"))
 	}
@@ -330,7 +333,7 @@ func TestGuestbookSign(t *testing.T) {
 	c := e.client()
 
 	sign := func(name, msg, honeypot string) string {
-		res, _ := e.do(c, "POST", "/guestbook", url.Values{"name": {name}, "message": {msg}, "website": {honeypot}}, nil)
+		res, _ := e.do(c, "POST", "/guestbook", url.Values{"name": {name}, "message": {msg}, "website": {honeypot}, "t": {e.signToken()}}, nil)
 		if res.StatusCode != http.StatusSeeOther {
 			t.Fatalf("sign: status %d", res.StatusCode)
 		}
@@ -353,8 +356,10 @@ func TestGuestbookSign(t *testing.T) {
 	if loc := sign("x", strings.Repeat("a", 281), ""); !strings.Contains(loc, "error=") {
 		t.Error("over-long message accepted")
 	}
-	if loc := sign("x", "see http://a and http://b", ""); !strings.Contains(loc, "error=") {
-		t.Error("multi-link message accepted")
+	for _, m := range []string{"see https://a.example", "www.spam.example", "go to spam://x"} {
+		if loc := sign("x", m, ""); !strings.Contains(loc, "error=") {
+			t.Errorf("link accepted: %q", m)
+		}
 	}
 	if loc := sign("", "hi", ""); !strings.Contains(loc, "error=") {
 		t.Error("empty name accepted")
@@ -365,6 +370,37 @@ func TestGuestbookSign(t *testing.T) {
 	sign("A", "three", "")
 	if loc := sign("A", "four", ""); !strings.Contains(loc, "error=") {
 		t.Error("rate limit not enforced")
+	}
+}
+
+func TestGuestbookSignToken(t *testing.T) {
+	e := newEnv(t, "")
+	c := e.client()
+	post := func(tok string) string {
+		res, _ := e.do(c, "POST", "/guestbook", url.Values{"name": {"Bot"}, "message": {"hi " + tok}, "t": {tok}}, nil)
+		return res.Header.Get("Location")
+	}
+
+	// The token comes back with the heart counts the page fetches on load.
+	_, b := e.do(c, "GET", "/guestbook/hearts", nil, nil)
+	var st heartState
+	if err := json.Unmarshal([]byte(b), &st); err != nil || st.Token == "" {
+		t.Fatalf("no token in hearts: %s", b)
+	}
+	// Sent right away: looks signed, but nothing is saved.
+	if loc := post(st.Token); !strings.Contains(loc, "signed=1") || strings.Contains(loc, "#note-") {
+		t.Errorf("instant send: %q", loc)
+	}
+	for _, tok := range []string{"", "123.abc", e.srv.signToken(time.Now().Add(-48 * time.Hour))} {
+		if loc := post(tok); !strings.Contains(loc, "error=") {
+			t.Errorf("token %q accepted: %q", tok, loc)
+		}
+	}
+	if _, page := e.do(c, "GET", "/guestbook", nil, nil); strings.Contains(page, "Bot") {
+		t.Error("bot note saved")
+	}
+	if loc := post(e.signToken()); !strings.Contains(loc, "#note-") {
+		t.Errorf("valid token rejected: %q", loc)
 	}
 }
 

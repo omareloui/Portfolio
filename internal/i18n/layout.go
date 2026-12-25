@@ -75,7 +75,7 @@ var Layout = []Page{
 			"gb.honeypot", "gb.submit", "gb.chars_left",
 		}},
 		{Name: "Form errors", Keys: []string{
-			"gb.err_form", "gb.err_missing", "gb.err_name", "gb.err_message", "gb.err_links", "gb.err_rate",
+			"gb.err_form", "gb.err_missing", "gb.err_name", "gb.err_message", "gb.err_links", "gb.err_no_links", "gb.err_token", "gb.err_rate",
 		}},
 		{Name: "Notes", Keys: []string{
 			"gb.entries_aria", "gb.empty", "gb.signed", "gb.like", "gb.unlike", "gb.owner_title", "gb.owner_name",

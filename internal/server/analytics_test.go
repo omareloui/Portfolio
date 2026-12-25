@@ -112,7 +112,7 @@ func TestAnalyticsServerSideHits(t *testing.T) {
 	ua := map[string]string{"User-Agent": browserUA}
 
 	e.do(c, "GET", "/resume", nil, ua)
-	e.do(c, "POST", "/guestbook", url.Values{"name": {"Ann"}, "message": {"hi"}, "lang": {"en"}}, ua)
+	e.do(c, "POST", "/guestbook", url.Values{"name": {"Ann"}, "message": {"hi"}, "lang": {"en"}, "t": {e.signToken()}}, ua)
 	e.do(c, "POST", "/guestbook/1/heart", url.Values{}, ua) // heart
 	e.do(c, "POST", "/guestbook/1/heart", url.Values{}, ua) // un-heart: not counted
 

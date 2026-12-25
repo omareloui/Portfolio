@@ -155,7 +155,7 @@ func TestContactFormHidden(t *testing.T) {
 func TestGuestbookAlert(t *testing.T) {
 	e, fm := newMailEnv(t)
 	c := e.client()
-	e.do(c, "POST", "/guestbook", url.Values{"name": {"Ada"}, "message": {"Lovely site"}}, nil)
+	e.do(c, "POST", "/guestbook", url.Values{"name": {"Ada"}, "message": {"Lovely site"}, "t": {e.signToken()}}, nil)
 	m := fm.wait(t, 1)[0]
 	if !strings.Contains(m.Subject, "Ada") || !strings.Contains(m.Text, "Lovely site") || !strings.Contains(m.Text, "#note-") {
 		t.Fatalf("bad alert: %+v", m)
@@ -168,7 +168,7 @@ func TestGuestbookAlert(t *testing.T) {
 	if err := e.srv.store.Reload(t.Context()); err != nil {
 		t.Fatal(err)
 	}
-	e.do(e.client(), "POST", "/guestbook", url.Values{"name": {"Bob"}, "message": {"Hi"}}, nil)
+	e.do(e.client(), "POST", "/guestbook", url.Values{"name": {"Bob"}, "message": {"Hi"}, "t": {e.signToken()}}, nil)
 	time.Sleep(100 * time.Millisecond)
 	if n := len(fm.all()); n != 1 {
 		t.Errorf("alert sent while off: %d mails", n)
