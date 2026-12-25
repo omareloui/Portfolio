@@ -40,7 +40,9 @@
   position: relative;
   height: 100%;
   padding: clamp(1.25rem, 3vw, 1.75rem);
-  overflow: hidden;
+  /* clip, not hidden: a hidden box can still be scrolled, so jumping to an
+     anchor inside it (the guestbook's #sign) hid the content above. */
+  overflow: clip;
 
   /* Colored spotlight that follows the cursor */
   &::after {

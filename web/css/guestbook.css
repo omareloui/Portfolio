@@ -11,7 +11,9 @@
 .gb-hero__contours {
   width: 640px;
   right: -160px;
-  bottom: -300px;
+  bottom: -120px;
+  /* Outer rings wobble past the viewBox; let the card clip them instead. */
+  overflow: visible;
 }
 
 .gb-hero__title {
