@@ -24,23 +24,10 @@ type Page struct {
 	Gallery     bool
 	ScrollTop   bool
 	NoIndex     bool
+	OGType      string // og:type; empty uses SEOPages, else "website"
 }
 
 const siteURL = "https://omareloui.com"
-
-func (p Page) title(s *content.Snapshot) string {
-	if p.Title == "" {
-		return s.T("site.title")
-	}
-	return p.Title
-}
-
-func (p Page) description(s *content.Snapshot) string {
-	if p.Description == "" {
-		return s.T("site.description")
-	}
-	return p.Description
-}
 
 // Deterministic sparkle positions (no layout shift, same on every render).
 type sparkle struct {

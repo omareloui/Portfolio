@@ -188,18 +188,12 @@ func (s *Server) pageComponents(all content.Snapshots, year int) map[string]temp
 		personal := base
 		personal.Path = "/personal"
 		personal.Gallery = true // hobby and tinkering photos
-		personal.Title = snap.T("personal.title")
-		personal.Description = snap.T("personal.description")
 
 		gb := base
 		gb.Path = "/guestbook"
-		gb.Title = snap.T("guestbook.title")
-		gb.Description = snap.T("guestbook.description")
 
 		priv := base
 		priv.Path = "/privacy"
-		priv.Title = snap.T("privacy.title")
-		priv.Description = snap.T("privacy.description")
 
 		pages[l.Href("/")] = view.Home(home, snap, view.HomeExtra{ResumeLabel: s.resume.label(snap)})
 		if snap.Settings.Shown("guestbook") {

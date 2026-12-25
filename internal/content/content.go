@@ -32,6 +32,8 @@ type Settings struct {
 	Hidden map[string]bool
 	// TinkerImages are the photos on the personal page's tinkering card.
 	TinkerImages []string
+	// OGImage is the social preview image ("" uses the built-in one).
+	OGImage string
 	// Langs lists the languages served, English first. Translations of a
 	// disabled language stay in the DB but its pages go offline.
 	Langs []i18n.Lang
@@ -358,6 +360,8 @@ func (r *rows) localize(l i18n.Lang) *Snapshot {
 			s.Settings.PersonalDisabled = kv.Value == "1"
 		case "tinker_images":
 			s.Settings.TinkerImages = Lines(kv.Value)
+		case "og_image":
+			s.Settings.OGImage = strings.TrimSpace(kv.Value)
 		}
 	}
 	off := make(map[string]bool, len(r.settings))

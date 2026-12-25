@@ -2,8 +2,10 @@ package view
 
 import (
 	"strconv"
+	"strings"
 
 	"github.com/omareloui/portfolio/internal/content"
+	"github.com/omareloui/portfolio/internal/i18n"
 )
 
 templ Layout(p Page, s *content.Snapshot) {
@@ -92,29 +94,48 @@ templ head(p Page, s *content.Snapshot) {
 }
 
 templ seo(p Page, s *content.Snapshot) {
-	<meta property="og:title" content={ p.title(s) }/>
-	<meta property="og:type" content="website"/>
-	<meta property="og:url" content={ p.URL() }/>
-	<meta property="og:locale" content={ p.Lang.Locale() }/>
-	for _, l := range s.Settings.Langs {
-		if l != p.Lang {
+	@OGTags(OGFor(p, s), s.Settings.Langs, p.Lang)
+	@templ.JSONScript("", personLD(s)).WithType("application/ld+json")
+}
+
+// OGTags are the Open Graph and Twitter tags of og. alts are the languages
+// served; each but cur is listed as an alternate locale.
+templ OGTags(og OG, alts []i18n.Lang, cur i18n.Lang) {
+	<meta property="og:title" content={ og.Title }/>
+	<meta property="og:type" content={ og.Type }/>
+	if og.Type == "profile" {
+		<meta property="profile:first_name" content="Omar"/>
+		<meta property="profile:last_name" content="Eloui"/>
+		<meta property="profile:username" content="omareloui"/>
+	}
+	<meta property="og:url" content={ og.URL }/>
+	<meta property="og:locale" content={ og.Locale }/>
+	for _, l := range alts {
+		if l != cur {
 			<meta property="og:locale:alternate" content={ l.Locale() }/>
 		}
 	}
-	<meta property="og:image" content={ siteURL + "/images/heading.png" }/>
-	<meta property="og:image:alt" content={ s.T("site.og_image_alt") }/>
-	<meta property="og:image:type" content="image/png"/>
-	<meta property="og:image:width" content="1200"/>
-	<meta property="og:image:height" content="630"/>
-	<meta property="og:site_name" content={ s.T("site.og_site_name") }/>
-	<meta property="og:description" content={ p.description(s) }/>
+	<meta property="og:image" content={ og.Image }/>
+	if strings.HasPrefix(og.Image, "https://") {
+		<meta property="og:image:secure_url" content={ og.Image }/>
+	}
+	<meta property="og:image:alt" content={ og.ImageAlt }/>
+	if og.ImageType != "" {
+		<meta property="og:image:type" content={ og.ImageType }/>
+	}
+	if og.ImageWidth != "" {
+		<meta property="og:image:width" content={ og.ImageWidth }/>
+		<meta property="og:image:height" content={ og.ImageHeight }/>
+	}
+	<meta property="og:site_name" content={ og.SiteName }/>
+	<meta property="og:description" content={ og.Description }/>
 	<meta name="twitter:card" content="summary_large_image"/>
-	<meta name="twitter:creator" content="@omareloui"/>
-	<meta name="twitter:title" content={ p.title(s) }/>
-	<meta name="twitter:description" content={ p.description(s) }/>
-	<meta name="twitter:image" content={ siteURL + "/images/heading.png" }/>
-	<meta name="twitter:image:alt" content={ s.T("site.og_image_alt") }/>
-	@templ.JSONScript("", personLD(s)).WithType("application/ld+json")
+	<meta name="twitter:site" content={ og.Twitter }/>
+	<meta name="twitter:creator" content={ og.Twitter }/>
+	<meta name="twitter:title" content={ og.Title }/>
+	<meta name="twitter:description" content={ og.Description }/>
+	<meta name="twitter:image" content={ og.Image }/>
+	<meta name="twitter:image:alt" content={ og.ImageAlt }/>
 }
 
 templ header(p Page, s *content.Snapshot) {
