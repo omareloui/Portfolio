@@ -118,7 +118,7 @@ func (s *Server) handleSign(w http.ResponseWriter, r *http.Request) {
 	}
 
 	ctx := r.Context()
-	ipHash := s.sessions.MAC(s.clientIP(r))
+	ipHash := s.sessions.MAC(rateKey(s.clientIP(r)))
 	since := time.Now().Add(-time.Hour).UTC().Format("2006-01-02T15:04:05Z")
 	n, err := s.db.WQ.RecentGuestbookByIP(ctx, db.RecentGuestbookByIPParams{IpHash: ipHash, CreatedAt: since})
 	if err != nil {

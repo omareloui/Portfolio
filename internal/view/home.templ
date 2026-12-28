@@ -261,6 +261,7 @@ templ contactForm(p Page, s *content.Snapshot) {
 		<summary class="btn btn--sm">{ s.T("contact.form_toggle") }</summary>
 		<form class="contact-form" method="post" action="/contact">
 			<input type="hidden" name="lang" value={ string(p.Lang) }/>
+			<input type="hidden" name="t" data-contact-token/>
 			<div class="field">
 				<label for="cf-name">{ s.T("contact.name") }</label>
 				<input id="cf-name" name="name" type="text" required maxlength={ strconv.Itoa(MaxContactName) } autocomplete="name"/>

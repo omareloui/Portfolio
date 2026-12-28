@@ -1,5 +1,6 @@
 // Single client bundle for every page. Bundled + minified by tools/assets (esbuild).
 import { initAnalytics } from "./analytics";
+import { initContact } from "./contact";
 import { initEffects } from "./effects";
 import { initGuestbook } from "./guestbook";
 import { initDots } from "./motion/dots";
@@ -16,6 +17,7 @@ initHome();
 initGreetings();
 initTabs();
 initGuestbook();
+initContact();
 initMarquee();
 initDots();
 
