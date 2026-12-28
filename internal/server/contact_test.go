@@ -2,6 +2,7 @@ package server
 
 import (
 	"context"
+	"encoding/json"
 	"errors"
 	"net/http"
 	"net/url"
@@ -76,7 +77,7 @@ func TestContactForm(t *testing.T) {
 		return res.Header.Get("Location")
 	}
 	form := func(name, email, msg string) url.Values {
-		return url.Values{"name": {name}, "email": {email}, "message": {msg}, "lang": {"en"}}
+		return url.Values{"name": {name}, "email": {email}, "message": {msg}, "lang": {"en"}, "t": {e.signToken()}}
 	}
 
 	if _, page := e.do(c, "GET", "/", nil, nil); !strings.Contains(page, `action="/contact"`) {
@@ -124,15 +125,72 @@ func TestContactForm(t *testing.T) {
 	// Spanish form comes back to the Spanish page.
 	e2, fm2 := newMailEnv(t)
 	fm2.err = errors.New("ses down")
-	res, _ := e2.do(e2.client(), "POST", "/contact", url.Values{"name": {"Ada"}, "email": {"ada@example.com"}, "message": {"hola"}, "lang": {"es"}}, nil)
+	res, _ := e2.do(e2.client(), "POST", "/contact", url.Values{"name": {"Ada"}, "email": {"ada@example.com"}, "message": {"hola"}, "lang": {"es"}, "t": {e2.signToken()}}, nil)
 	if loc := res.Header.Get("Location"); !strings.HasPrefix(loc, "/es?contact_error=") {
 		t.Errorf("send failure redirected to %q", loc)
 	}
 }
 
+func TestContactFormToken(t *testing.T) {
+	e, fm := newMailEnv(t)
+	c := e.client()
+	post := func(tok string) string {
+		res, _ := e.do(c, "POST", "/contact", url.Values{"name": {"Ada"}, "email": {"ada@example.com"}, "message": {"hi"}, "t": {tok}}, nil)
+		return res.Header.Get("Location")
+	}
+
+	if _, page := e.do(c, "GET", "/", nil, nil); !strings.Contains(page, "data-contact-token") {
+		t.Fatal("contact form has no token field")
+	}
+	res, body := e.do(c, "GET", "/contact/token", nil, nil)
+	var st struct{ T string }
+	if err := json.Unmarshal([]byte(body), &st); err != nil || st.T == "" {
+		t.Fatalf("no token: %s", body)
+	}
+	if cc := res.Header.Get("Cache-Control"); cc != "no-store" {
+		t.Errorf("token Cache-Control = %q", cc)
+	}
+
+	// Sent right away: looks sent, but nothing goes out.
+	if loc := post(st.T); loc != "/?contact=sent#contact" {
+		t.Errorf("instant send: %q", loc)
+	}
+	for _, tok := range []string{"", "123.abc", e.srv.signToken(time.Now().Add(-48 * time.Hour))} {
+		if loc := post(tok); !strings.Contains(loc, "contact_error=") {
+			t.Errorf("token %q accepted: %q", tok, loc)
+		}
+	}
+	if n := len(fm.all()); n != 0 {
+		t.Fatalf("dropped messages were sent: %d mails", n)
+	}
+	// None of those used up the hourly allowance.
+	for range contactsPerHour {
+		if loc := post(e.signToken()); loc != "/?contact=sent#contact" {
+			t.Errorf("valid token rejected: %q", loc)
+		}
+	}
+	if n := len(fm.all()); n != contactsPerHour {
+		t.Errorf("want %d mails, got %d", contactsPerHour, n)
+	}
+}
+
+func TestRateKey(t *testing.T) {
+	for in, want := range map[string]string{
+		"203.0.113.7":          "203.0.113.7",
+		"::ffff:203.0.113.7":   "203.0.113.7",
+		"2001:db8:1:2:aaaa::1": "2001:db8:1:2::/64",
+		"2001:db8:1:2:bbbb::9": "2001:db8:1:2::/64",
+		"not-an-ip":            "not-an-ip",
+	} {
+		if got := rateKey(in); got != want {
+			t.Errorf("rateKey(%q) = %q, want %q", in, got, want)
+		}
+	}
+}
+
 func TestContactFormWithoutMail(t *testing.T) {
 	e := newEnv(t, "")
-	res, _ := e.do(e.client(), "POST", "/contact", url.Values{"name": {"Ada"}, "email": {"ada@example.com"}, "message": {"hi"}}, nil)
+	res, _ := e.do(e.client(), "POST", "/contact", url.Values{"name": {"Ada"}, "email": {"ada@example.com"}, "message": {"hi"}, "t": {e.signToken()}}, nil)
 	if loc := res.Header.Get("Location"); !strings.Contains(loc, "contact_error=") {
 		t.Errorf("no mailer should report an error, got %q", loc)
 	}
@@ -149,6 +207,9 @@ func TestContactFormHidden(t *testing.T) {
 	c2 := e.client()
 	if res, _ := e.do(c2, "POST", "/contact", url.Values{"name": {"Ada"}}, nil); res.StatusCode != http.StatusNotFound {
 		t.Errorf("hidden contact form: status %d", res.StatusCode)
+	}
+	if res, _ := e.do(c2, "GET", "/contact/token", nil, nil); res.StatusCode != http.StatusNotFound {
+		t.Errorf("hidden contact form token: status %d", res.StatusCode)
 	}
 }
 

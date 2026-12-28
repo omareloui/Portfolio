@@ -1,9 +1,28 @@
 package server
 
 import (
+	"net/netip"
 	"sync"
 	"time"
 )
+
+// rateKey is what the form limits count a visitor by: the IPv4 address, or
+// the IPv6 /64, since one connection holds a whole /64 and can rotate through
+// it. Anything that isn't an address is returned unchanged.
+func rateKey(ip string) string {
+	addr, err := netip.ParseAddr(ip)
+	if err != nil {
+		return ip
+	}
+	if addr = addr.Unmap(); addr.Is4() {
+		return addr.String()
+	}
+	p, err := addr.Prefix(64)
+	if err != nil {
+		return ip
+	}
+	return p.String()
+}
 
 // limiter is a fixed-size, in-memory token bucket per key. Memory is bounded:
 // idle buckets are swept, and when the map is full random entries are evicted

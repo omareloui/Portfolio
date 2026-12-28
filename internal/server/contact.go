@@ -32,6 +32,12 @@ func (s *Server) contactRedirect(w http.ResponseWriter, r *http.Request, lang i1
 	http.Redirect(w, r, lang.Href("/")+q+"#contact", http.StatusSeeOther)
 }
 
+// handleContactToken stamps when the contact form was loaded.
+func (s *Server) handleContactToken(w http.ResponseWriter, _ *http.Request) {
+	w.Header().Set("Cache-Control", "no-store")
+	writeJSON(w, map[string]string{"t": s.signToken(time.Now())})
+}
+
 // handleContact emails a contact form message to the site owner, with the
 // visitor's address as Reply-To. Sent synchronously so a failure is shown.
 func (s *Server) handleContact(w http.ResponseWriter, r *http.Request) {
@@ -70,7 +76,23 @@ func (s *Server) handleContact(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 
-	if !s.sessions.IsAdmin(r) && !s.contactLimit.allow(s.clientIP(r)) {
+	// The page is cached, so its load time comes from a signed token the
+	// page's JS fetches (handleContactToken) and drops into the form. Same
+	// rules as the guestbook: no token is an error, a form filled faster than
+	// a person could is silently dropped.
+	if !s.sessions.IsAdmin(r) {
+		age, ok := s.signTokenAge(r.PostForm.Get("t"))
+		switch {
+		case !ok || age > maxSignAge:
+			s.contactRedirect(w, r, lang, "gb.err_token")
+			return
+		case age < minSignDelay:
+			s.contactRedirect(w, r, lang, "")
+			return
+		}
+	}
+
+	if !s.sessions.IsAdmin(r) && !s.contactLimit.allow(rateKey(s.clientIP(r))) {
 		s.contactRedirect(w, r, lang, "contact.err_rate")
 		return
 	}

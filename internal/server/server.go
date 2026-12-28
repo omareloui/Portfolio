@@ -209,6 +209,7 @@ func (s *Server) Handler() http.Handler {
 		mux.HandleFunc("GET "+l.Href("/privacy"), s.page(l.Href("/privacy")))
 	}
 	mux.Handle("POST /contact", s.unlessHidden("contact", s.unlessHidden("contact_form", http.HandlerFunc(s.handleContact))))
+	mux.Handle("GET /contact/token", s.unlessHidden("contact", s.unlessHidden("contact_form", http.HandlerFunc(s.handleContactToken))))
 	mux.Handle("POST /guestbook", s.unlessHidden("guestbook", http.HandlerFunc(s.handleSign)))
 	mux.Handle("GET /guestbook/hearts", s.unlessHidden("guestbook", http.HandlerFunc(s.handleHearts)))
 	mux.Handle("POST /guestbook/{id}/heart", s.unlessHidden("guestbook", http.HandlerFunc(s.handleHeart)))
