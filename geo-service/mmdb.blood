@@ -1,0 +1,278 @@
+// A reader for the MaxMind DB format, only as far as this service needs it.
+// Format: https://maxmind.github.io/MaxMind-DB/
+//
+// A file is three parts: a binary search tree over address bits, a data section
+// of typed values, and a metadata map that says how big the tree is.
+namespace geo
+
+/// The file is not a MaxMind DB, or is damaged.
+pub struct Corrupt { at: u64 }
+
+/// What the service answers for one address.
+@derive(std.Json)
+pub struct Location {
+    pub country: str
+    pub city: str
+    pub latitude: Option<f64>
+    pub longitude: Option<f64>
+}
+
+/// The sizes read from the metadata.
+@derive(Copy)
+priv struct Tree {
+    node_count: u64
+    record_size: u64
+    ip_version: u64
+}
+
+/// A decoded control byte: the value's type, its size, and where its payload starts.
+@derive(Copy)
+priv struct Head {
+    kind: u64
+    size: u64
+    at: u64
+}
+
+/// Looks `ip` up in the database bytes `d`.
+pub fn lookup(d: [u8], ip: std.sys.IpAddr) -> Location fails { Corrupt, std.NotFound } {
+    let meta = metadata_start(d)?
+    let tree = read_tree(d, meta)?
+    // The data section starts 16 bytes after the tree.
+    let base = tree.node_count * (tree.record_size / 4) + 16
+    let root = data_offset(d, tree, ip)?
+
+    let country = try {
+        text(d, field(d, field(d, root, base, b"country")?, base, b"iso_code")?, base)?
+    } catch {
+        std.NotFound {} => ""
+        _ => ?
+    }
+    let city = try {
+        let names = field(d, field(d, root, base, b"city")?, base, b"names")?
+        text(d, field(d, names, base, b"en")?, base)?
+    } catch {
+        std.NotFound {} => ""
+        _ => ?
+    }
+    let latitude = coordinate(d, root, base, b"latitude")?
+    let longitude = coordinate(d, root, base, b"longitude")?
+    Location { country, city, latitude, longitude }
+}
+
+// Metadata
+
+/// The offset just past the last metadata marker, searched from the end of the file.
+priv fn metadata_start(d: [u8]) -> u64 fails { Corrupt } {
+    let marker: [u8] = b"\xab\xcd\xefMaxMind.com"
+    let n = marker.len()
+    if d.len() < n { fail Corrupt { at: 0 } }
+    // The format limits the metadata to the last 128 KiB.
+    let floor = if d.len() > 131072 { d.len() - 131072 } else { 0 }
+    loop (i: u64 = d.len() - n) {
+        if d[i..i + n].eq(marker) { break i + n }
+        if i <= floor { fail Corrupt { at: i } }
+        continue(i - 1)
+    }
+}
+
+priv fn read_tree(d: [u8], meta: u64) -> Tree fails { Corrupt } {
+    try {
+        let node_count = number(d, meta, b"node_count")?
+        let record_size = number(d, meta, b"record_size")?
+        let ip_version = number(d, meta, b"ip_version")?
+        if record_size != 24 && record_size != 28 && record_size != 32 { fail Corrupt { at: meta } }
+        Tree { node_count, record_size, ip_version }
+    } catch {
+        std.NotFound {} => fail Corrupt { at: meta }
+        _ => ?
+    }
+}
+
+/// An unsigned number from the metadata map. Pointers in it count from `meta`.
+priv fn number(d: [u8], meta: u64, key: [u8]) -> u64 fails { Corrupt, std.NotFound } {
+    let h = resolve(d, field(d, meta, meta, key)?, meta)?
+    uint(d, h.at, h.size)?
+}
+
+// Search tree
+
+/// Where the data record for `ip` starts in the file.
+priv fn data_offset(d: [u8], tree: Tree, ip: std.sys.IpAddr) -> u64 fails { Corrupt, std.NotFound } {
+    let node = match ip {
+        .V4(v4) => {
+            let octets = v4.octets()
+            walk_v4(d, tree, octets)?
+        }
+        .V6(v6) => {
+            let octets = v6.octets()
+            // ::ffff:a.b.c.d is an IPv4 address written as IPv6.
+            if octets[0..12].eq(b"\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\xff\xff") {
+                walk_v4(d, tree, octets[12..16])?
+            } else {
+                if tree.ip_version == 4 { fail std.NotFound {} }
+                walk(d, tree, 0, octets)?
+            }
+        }
+    }
+    // A record equal to node_count means "no data"; a larger one points into the data section.
+    if node == tree.node_count { fail std.NotFound {} }
+    if node < tree.node_count + 16 { fail Corrupt { at: node } }
+    tree.node_count * (tree.record_size / 4) + node - tree.node_count
+}
+
+priv fn walk_v4(d: [u8], tree: Tree, octets: [u8]) -> u64 fails { Corrupt } {
+    // An IPv6 tree stores IPv4 addresses under 96 zero bits.
+    let start: u64 = 0
+    if tree.ip_version == 6 {
+        for _ in 0..96 {
+            if start >= tree.node_count { break }
+            start = child(d, tree, start, 0)?
+        }
+    }
+    walk(d, tree, start, octets)?
+}
+
+/// Follows one branch per address bit, most significant first.
+priv fn walk(d: [u8], tree: Tree, start: u64, octets: [u8]) -> u64 fails { Corrupt } {
+    let node = start
+    for i in 0..octets.len() * 8 {
+        if node >= tree.node_count { break }
+        let bit = (octets[i / 8].to_u64() >> (7 - i % 8)) & 1
+        node = child(d, tree, node, bit)?
+    }
+    node
+}
+
+/// The left (`bit` 0) or right (`bit` 1) record of `node`.
+priv fn child(d: [u8], tree: Tree, node: u64, bit: u64) -> u64 fails { Corrupt } {
+    let at = node * (tree.record_size / 4)
+    match tree.record_size {
+        24 => uint(d, at + bit * 3, 3)?
+        // Seven bytes: the middle one holds the top four bits of both records.
+        28 => {
+            let middle = byte(d, at + 3)?
+            let high = if bit == 0 { middle >> 4 } else { middle & 15 }
+            (high << 24) | uint(d, at + bit * 4, 3)?
+        }
+        _ => uint(d, at + bit * 4, 4)?
+    }
+}
+
+// Data section
+
+priv fn byte(d: [u8], at: u64) -> u64 fails { Corrupt } {
+    if at >= d.len() { fail Corrupt { at } }
+    d[at].to_u64()
+}
+
+/// The `n`-byte big-endian number at `at`.
+priv fn uint(d: [u8], at: u64, n: u64) -> u64 fails { Corrupt } {
+    let v: u64 = 0
+    for i in 0..n {
+        v = (v << 8) | byte(d, at + i)?
+    }
+    v
+}
+
+/// Reads the control byte at `at`: 3 bits of type, 5 bits of size.
+priv fn head(d: [u8], at: u64) -> Head fails { Corrupt } {
+    let control = byte(d, at)?
+    let kind = control >> 5
+    let next = at + 1
+    // Type 0 means the real type is in the following byte.
+    if kind == 0 {
+        kind = 7 + byte(d, next)?
+        next += 1
+    }
+    let size = control & 31
+    // Pointers (type 1) use the size bits their own way.
+    if kind == 1 { return Head { kind, size, at: next } }
+    if size == 29 {
+        size = 29 + byte(d, next)?
+        next += 1
+    } else if size == 30 {
+        size = 285 + uint(d, next, 2)?
+        next += 2
+    } else if size == 31 {
+        size = 65821 + uint(d, next, 3)?
+        next += 3
+    }
+    Head { kind, size, at: next }
+}
+
+/// The value at `at`, following a pointer to it. Pointers count from `base`.
+priv fn resolve(d: [u8], at: u64, base: u64) -> Head fails { Corrupt } {
+    let h = head(d, at)?
+    if h.kind != 1 { return h }
+    let n = (h.size >> 3) + 1
+    let rest = uint(d, h.at, n)?
+    let low = h.size & 7
+    let offset = match n {
+        1 => (low << 8) | rest
+        2 => ((low << 16) | rest) + 2048
+        3 => ((low << 24) | rest) + 526336
+        _ => rest
+    }
+    let target = head(d, base + offset)?
+    // The format forbids a pointer to a pointer, which also rules out loops.
+    if target.kind == 1 { fail Corrupt { at: base + offset } }
+    target
+}
+
+/// The offset just past the value at `at`.
+priv fn skip(d: [u8], at: u64, depth: u64) -> u64 fails { Corrupt } {
+    if depth > 32 { fail Corrupt { at } }
+    let h = head(d, at)?
+    if h.kind == 1 { return h.at + (h.size >> 3) + 1 }
+    // A boolean keeps its value in the size bits and has no payload.
+    if h.kind == 14 { return h.at }
+    if h.kind == 7 || h.kind == 11 {
+        let items = if h.kind == 7 { h.size * 2 } else { h.size }
+        let next = h.at
+        for _ in 0..items {
+            next = skip(d, next, depth + 1)?
+        }
+        return next
+    }
+    h.at + h.size
+}
+
+/// The offset of the value under `key` in the map at `at`.
+priv fn field(d: [u8], at: u64, base: u64, key: [u8]) -> u64 fails { Corrupt, std.NotFound } {
+    let map = resolve(d, at, base)?
+    if map.kind != 7 { fail std.NotFound {} }
+    let next = map.at
+    for _ in 0..map.size {
+        let name = resolve(d, next, base)?
+        let value = skip(d, next, 0)?
+        let end = name.at + name.size
+        if name.kind == 2 && end <= d.len() && d[name.at..end].eq(key) { return value }
+        next = skip(d, value, 0)?
+    }
+    fail std.NotFound {}
+}
+
+/// The string at `at`, or "" when the value there is something else.
+priv fn text(d: [u8], at: u64, base: u64) -> str fails { Corrupt } {
+    let h = resolve(d, at, base)?
+    if h.kind != 2 { return "" }
+    let end = h.at + h.size
+    if end > d.len() { fail Corrupt { at: h.at } }
+    std.text.from_utf8_slice(d[h.at..end]) ?? fail Corrupt { at: h.at }
+}
+
+/// `location.<key>` of a record, stored as an 8-byte double (type 3).
+priv fn coordinate(d: [u8], root: u64, base: u64, key: [u8]) -> Option<f64> fails { Corrupt } {
+    try {
+        let at = field(d, field(d, root, base, b"location")?, base, key)?
+        let h = resolve(d, at, base)?
+        if h.kind == 3 && h.size == 8 {
+            .Some(std.f64.from_bits(uint(d, h.at, 8)?))
+        } else {
+            .None
+        }
+    } catch {
+        std.NotFound {} => .None
+        _ => ?
+    }
+}

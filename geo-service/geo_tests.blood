@@ -1,0 +1,105 @@
+namespace geo
+
+priv fn put(mut b: std.bytes.Bytes, s: str) {
+    // Type 2 (string) with its length in the low bits.
+    b.push_byte(0x40 + s.len().to_u8())
+    b.push_str(s)
+}
+
+priv fn put_double(mut b: std.bytes.Bytes, v: f64) {
+    // Type 3 (double), 8 bytes.
+    b.push_byte(0x68)
+    b.push_u64_be(v.to_bits())
+}
+
+/// A one-node IPv4 database: addresses below 128.0.0.0 are in Cairo, the rest are unknown.
+priv fn sample() -> Vec<u8> {
+    let b = std.bytes.Bytes.new()
+    // Left record 17 = node_count + 16 + data offset 0. Right record 1 = node_count: no data.
+    b.push_bytes(b"\x00\x00\x11\x00\x00\x01")
+    for _ in 0..16 {
+        b.push_byte(0)
+    }
+
+    b.push_byte(0xe3)
+    put(mut b, "country")
+    b.push_byte(0xe1)
+    put(mut b, "iso_code")
+    put(mut b, "EG")
+    put(mut b, "city")
+    b.push_byte(0xe1)
+    put(mut b, "names")
+    b.push_byte(0xe1)
+    put(mut b, "en")
+    put(mut b, "Cairo")
+    put(mut b, "location")
+    b.push_byte(0xe2)
+    put(mut b, "latitude")
+    put_double(mut b, 30.5)
+    put(mut b, "longitude")
+    put_double(mut b, 31.25)
+
+    b.push_bytes(b"\xab\xcd\xefMaxMind.com")
+    b.push_byte(0xe3)
+    put(mut b, "node_count")
+    b.push_bytes(b"\xc1\x01")
+    put(mut b, "record_size")
+    b.push_bytes(b"\xa1\x18")
+    put(mut b, "ip_version")
+    b.push_bytes(b"\xa1\x04")
+    std.bytes.Bytes.into_vec(move b)
+}
+
+test "an address in the tree has a location" {
+    let db = sample()
+    let found = lookup(db.view_of(), std.sys.IpAddr.parse("1.2.3.4")?)?
+    assert found.country == "EG"
+    assert found.city == "Cairo"
+    assert (found.latitude ?? 0.0) == 30.5
+    assert (found.longitude ?? 0.0) == 31.25
+}
+
+test "an address outside the tree is not found" {
+    let db = sample()
+    let missed = try {
+        let _ = lookup(db.view_of(), std.sys.IpAddr.parse("200.1.1.1")?)?
+        false
+    } catch {
+        std.NotFound {} => true
+        _ => ?
+    }
+    assert missed
+}
+
+test "a file without metadata is refused" {
+    let refused = try {
+        let _ = lookup(b"not a database", std.sys.IpAddr.parse("1.2.3.4")?)?
+        false
+    } catch {
+        Corrupt { .. } => true
+        _ => ?
+    }
+    assert refused
+}
+
+test "the service answers over HTTP" {
+    // MemFs is an in-memory filesystem: the test touches no disk and opens no socket.
+    provide { std.sys.MemFs() } {
+        std.sys.Fs.write("/geo.mmdb", sample())?
+        provide { App.Geo("/geo.mmdb") } {
+            assert http.call(.Get, "/health").status == 200
+            assert http.call(.Get, "/lookup?ip=1.2.3.4").status == 200
+            assert http.call(.Get, "/lookup?ip=::ffff:1.2.3.4").status == 200
+            assert http.call(.Get, "/lookup?ip=200.1.1.1").status == 404
+            assert http.call(.Get, "/lookup?ip=10.0.0.1").status == 404
+            assert http.call(.Get, "/lookup?ip=nonsense").status == 400
+            assert http.call(.Get, "/lookup").status == 400
+        }
+    }
+}
+
+test "the service says so when there is no database" {
+    provide { std.sys.MemFs(), App.Geo("/missing.mmdb") } {
+        assert http.call(.Get, "/lookup?ip=1.2.3.4").status == 503
+    }
+}
